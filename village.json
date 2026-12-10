@@ -1,0 +1,35 @@
+{
+  "groups": {"Центр": 10, "Північ": 8, "Околиця": 6},
+  "bus": {"seats": 12, "boarding_seconds_per_person": 15, "turnaround_minutes": 2},
+  "stops": [
+    {
+      "name": "Школа",
+      "road": "Шкільна",
+      "ready_at_stop_minutes": {"Центр": 4, "Північ": 8, "Околиця": 13},
+      "empty_drive_minutes": 6,
+      "loaded_drive_minutes": 8,
+      "queue_delay_minutes": 6
+    },
+    {
+      "name": "Амбулаторія",
+      "road": "Східна",
+      "ready_at_stop_minutes": {"Центр": 7, "Північ": 10, "Околиця": 15},
+      "empty_drive_minutes": 6,
+      "loaded_drive_minutes": 6,
+      "queue_delay_minutes": 1
+    },
+    {
+      "name": "Перехрестя",
+      "road": "Об’їзна",
+      "ready_at_stop_minutes": {"Центр": 10, "Північ": 13, "Околиця": 20},
+      "empty_drive_minutes": 8,
+      "loaded_drive_minutes": 8,
+      "queue_delay_minutes": 2
+    }
+  ],
+  "road_closes_minutes": {"Шкільна": 55, "Східна": 50, "Об’їзна": 55},
+  "scenarios": [
+    {"name": "Базовий", "closure_overrides_minutes": {}},
+    {"name": "Східна дорога закривається раніше", "closure_overrides_minutes": {"Східна": 34}}
+  ]
+}
