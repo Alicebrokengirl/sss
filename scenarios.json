@@ -17,6 +17,26 @@
       "name": "Раннє закриття Східної дороги",
       "description": "Східна дорога закривається раніше за базовий сценарій.",
       "road_closes_s": {"school-exit": 3300, "east-exit": 1700, "bypass-exit": 3300}
+    },
+    {
+      "id": "fire-east",
+      "name": "Поширення вогню на схід",
+      "description": "Пожежа у вигаданому лісі. Вітер спрямований переважно на схід.",
+      "fire": {
+        "ignition_xy_m": [400, 180], "cell_m": 50, "wind_toward_deg": 90, "wind_effect": 0.50,
+        "forest_m_per_s": 0.28, "open_m_per_s": 0.13, "dryness_factor": 0.92,
+        "buffer_m": 20, "reserve_s": 120
+      }
+    },
+    {
+      "id": "fire-southeast",
+      "name": "Поширення вогню на південний схід",
+      "description": "Той самий осередок; змінено лише напрям вітру.",
+      "fire": {
+        "ignition_xy_m": [400, 180], "cell_m": 50, "wind_toward_deg": 145, "wind_effect": 0.50,
+        "forest_m_per_s": 0.28, "open_m_per_s": 0.13, "dryness_factor": 0.92,
+        "buffer_m": 20, "reserve_s": 120
+      }
     }
   ]
 }

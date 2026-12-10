@@ -7,15 +7,12 @@ from heapq import heappop, heappush
 from math import ceil, dist
 from pathlib import Path
 
-from draw_map import load_map
+from draw_map import load_map, walkway_id
+from wildfire import project_closures, simulate_fire
 
 
 def load_scenarios():
     return json.loads(Path(__file__).with_name("scenarios.json").read_text(encoding="utf-8"))
-
-
-def walkway_id(first, second):
-    return ":".join(sorted((first, second)))
 
 
 @dataclass(frozen=True)
@@ -294,16 +291,34 @@ def compare(village, hazard, batches):
 
 def hazard_for(config, scenario):
     return Hazard(
-        config["horizon_s"], scenario["road_closes_s"],
+        config["horizon_s"], scenario.get("road_closes_s", {}),
         scenario.get("walkway_closes_s", {}), scenario.get("node_closes_s", {}),
     )
 
 
+def earliest_closures(projected, declared):
+    deadlines = projected.copy()
+    for key, time_s in declared.items():
+        deadlines[key] = min(deadlines.get(key, time_s), time_s)
+    return deadlines
+
+
 def calculate(village, config, scenario):
     hazard = hazard_for(config, scenario)
+    fire = None
+    if "fire" in scenario:
+        weather = scenario["fire"]
+        grid = simulate_fire(village, weather, hazard.horizon_s + weather["reserve_s"])
+        roads, walkways, nodes = project_closures(village, grid, weather["buffer_m"], weather["reserve_s"])
+        hazard = Hazard(
+            hazard.horizon_s, earliest_closures(roads, hazard.roads),
+            earliest_closures(walkways, hazard.walkways), earliest_closures(nodes, hazard.nodes),
+        )
+        fire = grid.for_display()
     return {
         "scenario": {key: scenario[key] for key in ("id", "name", "description")},
         "hazard": asdict(hazard),
+        "fire": fire,
         **compare(village, hazard, config["traffic"]),
     }
 

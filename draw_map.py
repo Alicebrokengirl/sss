@@ -13,6 +13,10 @@ def load_map():
     return json.loads(MAP_FILE.read_text(encoding="utf-8"))
 
 
+def walkway_id(first, second):
+    return ":".join(sorted((first, second)))
+
+
 def draw_map(village, overlay=""):
     width, height = village["width_m"], village["height_m"]
     nodes = village["nodes"]

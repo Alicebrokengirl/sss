@@ -16,7 +16,7 @@ class EvacuationTests(unittest.TestCase):
         self.config = load_scenarios()
 
     def test_reference_map_and_earlier_closure(self):
-        basic, early = [calculate(self.village, self.config, case) for case in self.config["scenarios"]]
+        basic, early = [calculate(self.village, self.config, case) for case in self.config["scenarios"][:2]]
         self.assertEqual(basic["nearest"], ["school"])
         self.assertEqual(basic["recommended"], ["clinic"])
         self.assertEqual(early["recommended"], ["junction"])
