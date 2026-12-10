@@ -1,6 +1,6 @@
 # «Останній автобус» · Flutter
 
-Мобільний застосунок для Android та iOS. Для перевірки дизайну доступний запуск у Chrome.
+Мобільний застосунок для Android та iOS.
 Демонстраційні сценарії обчислено Python-моделлю та вбудовано в застосунок.
 На телефоні вони працюють офлайн.
 
@@ -12,7 +12,9 @@ flutter run
 flutter test
 ```
 
-Для браузерного перегляду: `flutter run -d chrome`. Android-збірку збирають командою `flutter build apk` з налаштованим Android SDK; iOS-збірку — на macOS з Xcode.
+Після успішного запуску [Mobile builds](https://github.com/Alicebrokengirl/sss/actions/workflows/mobile.yml) в артефактах GitHub Actions доступний тестовий Android APK. iOS збирається на macOS без підпису; для встановлення на iPhone потрібен підпис Apple через Xcode або TestFlight.
+
+Локально Android APK збирають командою `flutter build apk --debug` з налаштованим Android SDK. Для iOS потрібні macOS і Xcode.
 
 Щоб замість демонстраційних сценаріїв читати модель через API, запусти застосунок із `--dart-define=API_BASE_URL=https://your-api-host.example`. Сервер повинен бути доступний з пристрою. Для фізичного Android-пристрою можна також використати `adb reverse tcp:8000 tcp:8000` і `--dart-define=API_BASE_URL=http://127.0.0.1:8000` у режимі налагодження: локальний сервер навмисно слухає лише loopback.
 
