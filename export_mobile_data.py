@@ -1,5 +1,6 @@
 """Зібрати демонстраційні розрахунки для роботи Flutter без сервера."""
 
+import argparse
 import json
 from pathlib import Path
 
@@ -18,6 +19,10 @@ def export_bundle(village, config):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--observations", type=Path, help="додати знімок реальних спостережень до офлайн-демо")
+    parser.add_argument("--output", type=Path, default=DESTINATION)
+    args = parser.parse_args()
     DESTINATION.parent.mkdir(parents=True, exist_ok=True)
-    data = export_bundle(load_map(), load_scenarios())
-    DESTINATION.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    data = export_bundle(load_map(), load_scenarios(args.observations))
+    args.output.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")

@@ -1,0 +1,145 @@
+{
+  "case": "EMSR435 · Чорнобиль, квітень 2020",
+  "status": "retrospective_benchmark_not_operational_validation",
+  "cell_m": 200,
+  "products": [
+    {
+      "product": "EMSR435_AOI01_DEL_PRODUCT_r1_RTP01_v1",
+      "url": "https://cems-mapping-website.s3.eu-west-1.amazonaws.com/static/activations/EMSR435/EMSR435_AOI01_DEL_PRODUCT_r1_RTP01_v1_vector.zip",
+      "sha256": "83fd7dac968356ec1873acf9ae2112550b7077e0ebdf50f7e92d5bab76969994"
+    },
+    {
+      "product": "EMSR435_AOI01_DEL_MONIT01_r1_RTP01_v1",
+      "url": "https://cems-mapping-website.s3.eu-west-1.amazonaws.com/static/activations/EMSR435/EMSR435_AOI01_DEL_MONIT01_r1_RTP01_v1_vector.zip",
+      "sha256": "1e33d62c3e3d98d501ff3e7acd9d7142c62da6e832f458829343889b922fce80"
+    },
+    {
+      "product": "EMSR435_AOI01_DEL_MONIT02_r1_RTP01_v1",
+      "url": "https://cems-mapping-website.s3.eu-west-1.amazonaws.com/static/activations/EMSR435/EMSR435_AOI01_DEL_MONIT02_r1_RTP01_v1_vector.zip",
+      "sha256": "57f19efd72975e662e9364324da0dcf0f627cc024e32eab12e8f5574c8623b46"
+    }
+  ],
+  "intervals": [
+    {
+      "start_at": "2020-04-15T09:05:49Z",
+      "end_at": "2020-04-17T09:01:49Z",
+      "horizon_s": 172560,
+      "initial_product": "EMSR435_AOI01_DEL_PRODUCT_r1_RTP01_v1",
+      "held_out_product": "EMSR435_AOI01_DEL_MONIT01_r1_RTP01_v1",
+      "weather": {
+        "valid_at": "2020-04-15T09:00:00Z",
+        "status": "reanalysis",
+        "temperature_c": 6.0,
+        "relative_humidity_pct": 41.0,
+        "wind_speed_m_per_s": 7.43,
+        "wind_from_deg": 287.0,
+        "wind_toward_deg": 107.0,
+        "grid_latitude": 51.25,
+        "grid_longitude": 30.25,
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=51.36142603150006&longitude=30.133206747500054&start_date=2020-04-15&end_date=2020-04-15&hourly=temperature_2m%2Crelative_humidity_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT&timeformat=unixtime&models=era5",
+        "sha256": "58500903965de82097eb889072c53df77ad47da5e8279ff1e3d78836b4548ab0"
+      },
+      "parameters": {
+        "cell_m": 200,
+        "ignition_s": 0,
+        "wind_toward_deg": 107.0,
+        "wind_effect": 0.42,
+        "forest_m_per_s": 0.25,
+        "open_m_per_s": 0.13,
+        "dryness_factor": 0.92
+      },
+      "directional": {
+        "iou": 0.3154917319408181,
+        "precision": 0.3156290814105355,
+        "recall": 0.9986225895316805,
+        "predicted_ha": 27564.0,
+        "observed_ha": 8712.0,
+        "intersection_ha": 8700.0,
+        "evaluated_ha": 30580.0
+      },
+      "isotropic": {
+        "iou": 0.3154917319408181,
+        "precision": 0.3156290814105355,
+        "recall": 0.9986225895316805,
+        "predicted_ha": 27564.0,
+        "observed_ha": 8712.0,
+        "intersection_ha": 8700.0,
+        "evaluated_ha": 30580.0
+      },
+      "persistence": {
+        "iou": 0.9082147774208352,
+        "precision": 0.9994949494949495,
+        "recall": 0.9086317722681359,
+        "predicted_ha": 7920.0,
+        "observed_ha": 8712.0,
+        "intersection_ha": 7916.0,
+        "evaluated_ha": 30580.0
+      }
+    },
+    {
+      "start_at": "2020-04-17T09:01:49Z",
+      "end_at": "2020-04-18T08:53:25Z",
+      "horizon_s": 85896,
+      "initial_product": "EMSR435_AOI01_DEL_MONIT01_r1_RTP01_v1",
+      "held_out_product": "EMSR435_AOI01_DEL_MONIT02_r1_RTP01_v1",
+      "weather": {
+        "valid_at": "2020-04-17T09:00:00Z",
+        "status": "reanalysis",
+        "temperature_c": 10.5,
+        "relative_humidity_pct": 31.0,
+        "wind_speed_m_per_s": 6.04,
+        "wind_from_deg": 297.0,
+        "wind_toward_deg": 117.0,
+        "grid_latitude": 51.25,
+        "grid_longitude": 30.25,
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=51.36142603150006&longitude=30.133206747500054&start_date=2020-04-17&end_date=2020-04-17&hourly=temperature_2m%2Crelative_humidity_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT&timeformat=unixtime&models=era5",
+        "sha256": "5433513db61e05ef95328208c4ba46826394a9b6f2c8d9c340028afcfb7d62f4"
+      },
+      "parameters": {
+        "cell_m": 200,
+        "ignition_s": 0,
+        "wind_toward_deg": 117.0,
+        "wind_effect": 0.42,
+        "forest_m_per_s": 0.25,
+        "open_m_per_s": 0.13,
+        "dryness_factor": 0.92
+      },
+      "directional": {
+        "iou": 0.3351776712160334,
+        "precision": 0.3353426005658753,
+        "recall": 0.9985347985347985,
+        "predicted_ha": 32516.0,
+        "observed_ha": 10920.0,
+        "intersection_ha": 10904.0,
+        "evaluated_ha": 36536.0
+      },
+      "isotropic": {
+        "iou": 0.3351776712160334,
+        "precision": 0.3353426005658753,
+        "recall": 0.9985347985347985,
+        "predicted_ha": 32516.0,
+        "observed_ha": 10920.0,
+        "intersection_ha": 10904.0,
+        "evaluated_ha": 36536.0
+      },
+      "persistence": {
+        "iou": 0.978021978021978,
+        "precision": 1.0,
+        "recall": 0.978021978021978,
+        "predicted_ha": 10680.0,
+        "observed_ha": 10920.0,
+        "intersection_ha": 10680.0,
+        "evaluated_ha": 36536.0
+      }
+    }
+  ],
+  "caveats": [
+    "Пізніші контури використано тільки для оцінки, не як початковий стан або для підбору коефіцієнтів.",
+    "Це ретроспективний дослід: векторні контури й ERA5 були підготовлені після моменту знімка; це не доказ доступності даних у той час.",
+    "У цій пожежі виконувалося гасіння. Модель без гасіння не відтворює дії служб.",
+    "Напрямок вітру зафіксовано за першою годиною на інтервал 24–48 годин; це грубе спрощення.",
+    "Оцінено тільки спільно проаналізовану область двох продуктів, без позначених Not Analysed ділянок.",
+    "Коефіцієнти взято з початкової моделі без підгонки на цих контурах. Час загрози дорогам цим дослідом не валідовано.",
+    "Потрібні калібрування на інших подіях, змінна погода, рельєф, паливо та незалежні випадки перед оперативним використанням."
+  ]
+}

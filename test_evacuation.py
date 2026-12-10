@@ -1,6 +1,7 @@
 import json
 import unittest
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -80,7 +81,8 @@ class EvacuationTests(unittest.TestCase):
                 self.assertEqual([road["geometry_xy_m"][0], road["geometry_xy_m"][-1]], coords)
 
     def test_http_contract(self):
-        with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(self.village, self.config)) as server:
+        config = load_scenarios(Path(__file__).parent / "examples" / "natalyne-weather.json")
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(self.village, config)) as server:
             thread = Thread(target=server.serve_forever)
             thread.start()
             try:
@@ -89,6 +91,10 @@ class EvacuationTests(unittest.TestCase):
                     self.assertIn("baseline", [case["id"] for case in json.load(response)])
                 with urlopen(origin + "/api/plans?scenario=baseline", timeout=5) as response:
                     self.assertEqual(json.load(response)["recommended"], ["clinic"])
+                with urlopen(origin + "/api/plans?scenario=natalyne-fire", timeout=5) as response:
+                    payload = json.load(response)
+                    self.assertEqual(payload["observations"]["weather"]["temperature_c"], 25.8)
+                    self.assertEqual(payload["threat"]["source"], "fire_model")
                 with self.assertRaises(HTTPError) as invalid:
                     urlopen(origin + "/api/plans?scenario=missing", timeout=5)
                 self.assertEqual(invalid.exception.code, 400)

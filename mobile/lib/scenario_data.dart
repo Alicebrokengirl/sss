@@ -58,6 +58,7 @@ class Village {
     : width = (json['width_m'] as num).toDouble(),
       height = (json['height_m'] as num).toDouble(),
       refuge = json['refuge'] as String,
+      garage = (json['bus'] as Json)['garage'] as String,
       contextRoads = (json['context_roads'] as List? ?? const [])
           .map((road) => pointsFrom(road as List))
           .toList(),
@@ -80,6 +81,7 @@ class Village {
   final double width;
   final double height;
   final String refuge;
+  final String garage;
   final List<Point> forest;
   final List<List<Point>> forestPolygons;
   final List<List<Point>> contextRoads;
@@ -104,13 +106,35 @@ class Scenario {
   Scenario(Json json)
     : id = json['id'] as String,
       site = json['site'] as String?,
+      isFireModel = json['hazard_source'] == 'fire_model',
+      isObservationSeeded =
+          json['data_status'] == 'observation_seeded_scenario',
       name = json['name'] as String,
       description = json['description'] as String;
 
   final String id;
   final String? site;
+  final bool isFireModel;
+  final bool isObservationSeeded;
   final String name;
   final String description;
+}
+
+class RoadLeg {
+  RoadLeg(Json json)
+    : road = json['road'] as String,
+      start = json['start'] as String,
+      end = json['end'] as String,
+      arrived = json['arrived_s'] as int,
+      entered = json['entered_s'] as int,
+      exited = json['exited_s'] as int;
+
+  final String road;
+  final String start;
+  final String end;
+  final int arrived;
+  final int entered;
+  final int exited;
 }
 
 class Trip {
@@ -119,18 +143,26 @@ class Trip {
         0,
         (total, count) => total + count,
       ),
+      start = json['start_s'] as int,
       pickup = json['pickup_arrival_s'] as int,
       departure = json['departure_s'] as int,
       arrival = json['arrival_s'] as int,
-      roads = (json['outbound'] as List)
-          .map((leg) => (leg as Json)['road'] as String)
-          .toSet();
+      inbound = (json['inbound'] as List)
+          .map((leg) => RoadLeg(leg as Json))
+          .toList(),
+      outbound = (json['outbound'] as List)
+          .map((leg) => RoadLeg(leg as Json))
+          .toList();
 
   final int passengers;
+  final int start;
   final int pickup;
   final int departure;
   final int arrival;
-  final Set<String> roads;
+  final List<RoadLeg> inbound;
+  final List<RoadLeg> outbound;
+  Set<String> get roads =>
+      [...inbound, ...outbound].map((leg) => leg.road).toSet();
 }
 
 class Plan {
@@ -173,6 +205,79 @@ class FireLayer {
   final List<List<int?>> arrivals;
 }
 
+class FireConditions {
+  FireConditions(Json json)
+    : ignition = Point.fromList(json['ignition_xy_m'] as List),
+      ignitionTime = json['ignition_s'] as int,
+      windToward = (json['wind_toward_deg'] as num).toDouble(),
+      reserve = json['reserve_s'] as int,
+      buffer = (json['buffer_m'] as num).toDouble();
+
+  final Point ignition;
+  final int ignitionTime;
+  final double windToward;
+  final int reserve;
+  final double buffer;
+}
+
+class ThreatEvent {
+  ThreatEvent(Json json)
+    : kind = json['kind'] as String,
+      target = json['target'] as String,
+      time = json['time_s'] as int,
+      isDeclared = json['source'] == 'declared';
+
+  final String kind;
+  final String target;
+  final int time;
+  final bool isDeclared;
+
+  String name(Village village) => kind == 'road'
+      ? village.roadName(village.roads.firstWhere((road) => road.id == target))
+      : village.nameOf(target);
+}
+
+class ThreatAssessment {
+  ThreatAssessment(Json json)
+    : conditions = json['fire_conditions'] == null
+          ? null
+          : FireConditions(json['fire_conditions'] as Json),
+      firstRoadClosure = json['first_road_closure_s'] as int?,
+      refugeAvailable = json['refuge_available_through_horizon'] as bool,
+      events = (json['events'] as List)
+          .map((event) => ThreatEvent(event as Json))
+          .toList();
+
+  final FireConditions? conditions;
+  final int? firstRoadClosure;
+  final bool refugeAvailable;
+  final List<ThreatEvent> events;
+}
+
+class ObservedHotspot {
+  ObservedHotspot(Json json)
+    : point = Point.fromList(json['xy_m'] as List),
+      observedAt = json['observed_at'] as String;
+  final Point point;
+  final String observedAt;
+}
+
+class ObservationSnapshot {
+  ObservationSnapshot(Json json)
+    : alertAt = json['alert_at'] as String,
+      capturedAt = json['captured_at'] as String,
+      hotspots = (json['hotspots'] as List)
+          .map((point) => ObservedHotspot(point as Json))
+          .toList(),
+      sources = (json['sources'] as List).cast<Json>(),
+      weather = json['weather'] as Json?;
+  final String alertAt;
+  final String capturedAt;
+  final List<ObservedHotspot> hotspots;
+  final List<Json> sources;
+  final Json? weather;
+}
+
 class ScenarioResult {
   ScenarioResult(Json json)
     : scenario = Scenario(json['scenario'] as Json),
@@ -181,10 +286,19 @@ class ScenarioResult {
       roadClosures = Map<String, int>.from(
         (json['hazard'] as Json)['roads'] as Json,
       ),
+      walkwayClosures = Map<String, int>.from(
+        (json['hazard'] as Json)['walkways'] as Json,
+      ),
       stopClosures = Map<String, int>.from(
         (json['hazard'] as Json)['nodes'] as Json,
       ),
       fire = json['fire'] == null ? null : FireLayer(json['fire'] as Json),
+      threat = json['threat'] == null
+          ? null
+          : ThreatAssessment(json['threat'] as Json),
+      observations = json['observations'] == null
+          ? null
+          : ObservationSnapshot(json['observations'] as Json),
       recommended = List<String>.from(json['recommended'] as List),
       nearest = List<String>.from(json['nearest'] as List),
       plans = (json['plans'] as List)
@@ -195,8 +309,11 @@ class ScenarioResult {
   final Village? village;
   final int horizon;
   final Map<String, int> roadClosures;
+  final Map<String, int> walkwayClosures;
   final Map<String, int> stopClosures;
   final FireLayer? fire;
+  final ThreatAssessment? threat;
+  final ObservationSnapshot? observations;
   final List<String> recommended;
   final List<String> nearest;
   final List<Plan> plans;

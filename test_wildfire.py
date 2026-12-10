@@ -54,6 +54,28 @@ class FireTests(unittest.TestCase):
         self.assertLess(result["hazard"]["nodes"]["refuge"], config["horizon_s"])
         self.assertEqual(result["recommended"], [])
 
+    def test_threat_events_use_effective_deadlines_and_preserve_sources(self):
+        config, village = load_scenarios(), load_map()
+        scenario = config["scenarios"][2] | {"road_closes_s": {"east-exit": 0}}
+        result = calculate(village, config, scenario)
+        threat = result["threat"]
+        self.assertEqual(threat["fire_conditions"]["suppression"], "none")
+        self.assertEqual(threat["fire_conditions"]["access"], "unavailable_assumption")
+        events = threat["events"]
+        self.assertEqual([event["time_s"] for event in events], sorted(event["time_s"] for event in events))
+        road = next(event for event in events if event["target"] == "east-exit")
+        self.assertEqual((road["time_s"], road["source"]), (0, "declared"))
+        self.assertTrue(any(event["source"] == "fire_model" for event in events))
+        for event in events:
+            limits = result["hazard"]["roads" if event["kind"] == "road" else "nodes"]
+            self.assertEqual(event["time_s"], limits[event["target"]])
+
+    def test_declared_scenario_has_no_fire_conditions(self):
+        config = load_scenarios()
+        result = calculate(load_map(), config, config["scenarios"][0])
+        self.assertIsNone(result["threat"]["fire_conditions"])
+        self.assertTrue(all(event["source"] == "declared" for event in result["threat"]["events"]))
+
 
 if __name__ == "__main__":
     unittest.main()

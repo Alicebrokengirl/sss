@@ -19,7 +19,8 @@ jobs:
         run: |
           python3 -m unittest -v
           python3 export_mobile_data.py
-          git diff --exit-code -- mobile/assets/scenarios.json
+          python3 evaluate.py --check-bundle --output VALIDATION.md
+          git diff --exit-code -- mobile/assets/scenarios.json VALIDATION.md
       - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295 # v2.22.0
         with:
           flutter-version: '3.47.9'
@@ -27,6 +28,7 @@ jobs:
         working-directory: mobile
         run: |
           flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib test
           flutter analyze --no-pub
           flutter test --no-pub
 
@@ -52,6 +54,26 @@ jobs:
         with:
           name: last-bus-android-debug
           path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+
+  web:
+    name: Browser map build
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295 # v2.22.0
+        with:
+          flutter-version: '3.47.9'
+      - name: Build browser map
+        working-directory: mobile
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build web --release --no-pub --no-wasm-dry-run
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: last-bus-web
+          path: mobile/build/web
           if-no-files-found: error
 
   ios:

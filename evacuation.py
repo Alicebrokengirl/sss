@@ -11,10 +11,13 @@ from draw_map import load_map, walkway_id
 from wildfire import project_closures, simulate_fire
 
 
-def load_scenarios():
+def load_scenarios(observations_path=None):
     directory = Path(__file__).parent
     config = json.loads((directory / "scenarios.json").read_text(encoding="utf-8"))
     config["sites"] = json.loads((directory / "regional_sites.json").read_text(encoding="utf-8"))
+    if observations_path is not None:
+        from observations import attach_snapshot
+        attach_snapshot(config, json.loads(Path(observations_path).read_text(encoding="utf-8")))
     return config
 
 
@@ -308,6 +311,48 @@ def earliest_closures(projected, declared):
     return deadlines
 
 
+def threat_assessment(village, hazard, declared, weather=None):
+    """Пояснення перекриттів на тій самій шкалі часу, що й рейси.
+
+    Недоступний осередок і відсутність гасіння — припущення сценарію,
+    а не висновок про фактичний стан місцевості.
+    """
+    events = []
+    for kind, deadlines, known in (
+        ("road", hazard.roads, declared.roads),
+        ("node", hazard.nodes, declared.nodes),
+    ):
+        for target, time_s in deadlines.items():
+            if time_s > hazard.horizon_s:
+                continue
+            if kind == "node" and village["nodes"][target]["kind"] == "gate":
+                continue
+            events.append({
+                "kind": kind,
+                "target": target,
+                "time_s": time_s,
+                "source": "declared" if known.get(target) == time_s else "fire_model",
+            })
+    events.sort(key=lambda event: (event["time_s"], event["kind"], event["target"]))
+    return {
+        "source": "fire_model" if weather is not None else "declared",
+        "refuge_available_through_horizon": hazard.at_node(village["refuge"], hazard.horizon_s),
+        "first_road_closure_s": min(
+            (event["time_s"] for event in events if event["kind"] == "road"), default=None,
+        ),
+        "events": events,
+        "fire_conditions": None if weather is None else {
+            "suppression": "none",
+            "access": "unavailable_assumption",
+            **{key: weather[key] for key in (
+                "ignition_xy_m", "wind_toward_deg", "wind_effect", "dryness_factor",
+                "forest_m_per_s", "open_m_per_s", "buffer_m", "reserve_s",
+            )},
+            "ignition_s": weather.get("ignition_s", 0),
+        },
+    }
+
+
 def calculate(village, config, scenario):
     hazard = hazard_for(config, scenario)
     profile = config.get("sites", {}).get(scenario.get("site"))
@@ -320,6 +365,7 @@ def calculate(village, config, scenario):
                     hazard.roads, {profile["focus_road"]: scenario["focus_closes_s"]}
                 ), hazard.walkways, hazard.nodes,
             )
+    declared = hazard
     fire = None
     if "fire" in scenario:
         weather = scenario["fire"]
@@ -334,13 +380,18 @@ def calculate(village, config, scenario):
         "scenario": scenario_info(scenario),
         "hazard": asdict(hazard),
         "fire": fire,
+        "threat": threat_assessment(village, hazard, declared, scenario.get("fire")),
+        "observations": config.get("observations", {}).get(scenario.get("site")),
         **({"map": village} if profile is not None else {}),
         **compare(village, hazard, traffic),
     }
 
 
 def scenario_info(scenario):
-    return {key: scenario[key] for key in ("id", "name", "description", "site") if key in scenario}
+    return {
+        **{key: scenario[key] for key in ("id", "name", "description", "site", "data_status") if key in scenario},
+        "hazard_source": "fire_model" if "fire" in scenario else "declared",
+    }
 
 
 if __name__ == "__main__":

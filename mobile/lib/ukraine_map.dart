@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'design_system.dart';
 import 'scenario_data.dart';
 import 'village_map.dart';
 
@@ -219,6 +220,7 @@ class _CountryPainter extends CustomPainter {
         text: TextSpan(
           text: '${index + 1}',
           style: const TextStyle(
+            fontFamily: appFontFamily,
             color: Colors.white,
             fontSize: 11,
             fontWeight: FontWeight.bold,

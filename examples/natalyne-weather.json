@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "site": "natalyne",
+  "alert_at": "2024-08-15T12:00:00Z",
+  "captured_at": "2026-12-10T16:59:46.478636Z",
+  "sources": [
+    {
+      "name": "Open-Meteo / ERA5",
+      "status": "reanalysis",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=49.346809&longitude=35.47588&start_date=2024-08-15&end_date=2024-08-15&hourly=temperature_2m%2Crelative_humidity_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT&timeformat=unixtime&models=era5",
+      "sha256": "3456ece5f56b041eba8ea7e2845a2839b948f03d59690fee13bf455fdd9438d7"
+    }
+  ],
+  "hotspots": [],
+  "weather": {
+    "valid_at": "2024-08-15T12:00:00Z",
+    "status": "reanalysis",
+    "temperature_c": 25.8,
+    "relative_humidity_pct": 35.0,
+    "wind_speed_m_per_s": 3.79,
+    "wind_from_deg": 324.0,
+    "wind_toward_deg": 144.0,
+    "grid_latitude": 49.25,
+    "grid_longitude": 35.5
+  },
+  "seed_index": null
+}

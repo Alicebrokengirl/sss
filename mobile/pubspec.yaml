@@ -1,5 +1,5 @@
 name: last_bus
-description: "Застосунок для порівняння сценаріїв евакуації"
+description: "Карта спостережень за пожежами України та підготовка громад"
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -12,6 +12,12 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   http: ^1.6.0
+  flutter_map: ^8.2.2
+  latlong2: ^0.9.1
+  shared_preferences: ^2.5.3
+  url_launcher: ^6.3.2
+  geolocator: ^14.0.2
+  intl: ^0.20.3
 
 dev_dependencies:
   flutter_test:
