@@ -45,6 +45,15 @@ class FireTests(unittest.TestCase):
         self.assertEqual(closed["hazard"]["roads"]["east-exit"], 0)
         self.assertEqual(closed["plans"][1]["delivered"], 0)
 
+    def test_regional_fire_intersects_curved_local_roads(self):
+        config = load_scenarios()
+        case = next(scenario for scenario in config["scenarios"] if scenario["id"] == "natalyne-fire")
+        result = calculate(load_map(), config, case)
+        self.assertTrue(result["map"]["forest_polygons"])
+        self.assertTrue(result["hazard"]["roads"])
+        self.assertLess(result["hazard"]["nodes"]["refuge"], config["horizon_s"])
+        self.assertEqual(result["recommended"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

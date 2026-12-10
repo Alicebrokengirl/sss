@@ -37,6 +37,45 @@
         "forest_m_per_s": 0.28, "open_m_per_s": 0.13, "dryness_factor": 0.92,
         "buffer_m": 20, "reserve_s": 120
       }
+    },
+    {
+      "id": "maiaky-baseline",
+      "site": "maiaky",
+      "name": "Маяки · базовий",
+      "description": "Вулиці на основі OpenStreetMap; групи людей, зупинки й перекриття умовні.",
+      "focus_closes_s": 2600
+    },
+    {
+      "id": "maiaky-early",
+      "site": "maiaky",
+      "name": "Маяки · раннє перекриття",
+      "description": "Раніше умовне перекриття на шляху від зупинки А.",
+      "focus_closes_s": 650
+    },
+    {
+      "id": "natalyne-baseline",
+      "site": "natalyne",
+      "name": "Наталине · базовий",
+      "description": "Вулиці на основі OpenStreetMap; групи людей, зупинки й перекриття умовні.",
+      "focus_closes_s": 2600
+    },
+    {
+      "id": "natalyne-early",
+      "site": "natalyne",
+      "name": "Наталине · раннє перекриття",
+      "description": "Раніше умовне перекриття на шляху від зупинки А.",
+      "focus_closes_s": 650
+    },
+    {
+      "id": "natalyne-fire",
+      "site": "natalyne",
+      "name": "Наталине · модель поширення вогню",
+      "description": "Умовний осередок і вітер. Геометрія вулиць та лісових ділянок з OpenStreetMap.",
+      "fire": {
+        "ignition_xy_m": [275, 1375], "cell_m": 50, "wind_toward_deg": 55, "wind_effect": 0.42,
+        "forest_m_per_s": 0.25, "open_m_per_s": 0.13, "dryness_factor": 0.92,
+        "buffer_m": 20, "reserve_s": 120
+      }
     }
   ]
 }

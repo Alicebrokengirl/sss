@@ -64,6 +64,21 @@ class EvacuationTests(unittest.TestCase):
         self.assertEqual((entered, reservation), (15, (2, 20)))
         self.assertEqual(reserve_road(19, 5, (5, 10, 12), reservation), (25, (3, 30)))
 
+    def test_regional_profiles_use_their_own_road_geometry_and_deadlines(self):
+        for site, profile in self.config["sites"].items():
+            cases = [case for case in self.config["scenarios"] if case.get("site") == site and "focus_closes_s" in case]
+            normal, early = [calculate(self.village, self.config, case) for case in cases]
+            self.assertEqual(normal["map"], profile["map"])
+            self.assertTrue(normal["map"]["context_roads"])
+            self.assertEqual(early["hazard"]["roads"], {profile["focus_road"]: 650})
+            start, modified = [
+                next(plan for plan in result["plans"] if plan["stop"] == "stop-a") for result in (normal, early)
+            ]
+            self.assertGreater(start["delivered"], modified["delivered"])
+            for road in normal["map"]["roads"]:
+                coords = [normal["map"]["nodes"][end]["xy_m"] for end in road["ends"]]
+                self.assertEqual([road["geometry_xy_m"][0], road["geometry_xy_m"][-1]], coords)
+
     def test_http_contract(self):
         with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(self.village, self.config)) as server:
             thread = Thread(target=server.serve_forever)

@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from draw_map import load_map
-from evacuation import calculate, load_scenarios
+from evacuation import calculate, load_scenarios, scenario_info
 
 
 def handler_for(village, config):
@@ -27,8 +27,7 @@ def handler_for(village, config):
             if url.path == "/api/map":
                 self.send_json(village)
             elif url.path == "/api/scenarios":
-                self.send_json([{key: case[key] for key in ("id", "name", "description")}
-                                for case in cases.values()])
+                self.send_json([scenario_info(case) for case in cases.values()])
             elif url.path == "/api/plans":
                 requested = parse_qs(url.query, keep_blank_values=True).get("scenario", [])
                 if len(requested) != 1 or requested[0] not in cases:

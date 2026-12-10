@@ -6,6 +6,18 @@ import 'package:http/http.dart' as http;
 
 typedef Json = Map<String, dynamic>;
 
+Future<Json> loadJsonAsset(String path) async {
+  final bytes = await rootBundle.load(path);
+  return jsonDecode(
+    utf8.decode(
+      bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+    ),
+  ) as Json;
+}
+
+List<Point> pointsFrom(List<dynamic> list) =>
+    list.map((point) => Point.fromList(point as List)).toList();
+
 class Point {
   const Point(this.x, this.y);
 
@@ -31,9 +43,13 @@ class VillageNode {
 class Road {
   Road(Json json)
     : id = json['id'] as String,
+      name = json['name'] as String?,
+      geometry = pointsFrom(json['geometry_xy_m'] as List? ?? const []),
       ends = List<String>.from(json['ends'] as List);
 
   final String id;
+  final String? name;
+  final List<Point> geometry;
   final List<String> ends;
 }
 
@@ -41,8 +57,15 @@ class Village {
   Village(Json json)
     : width = (json['width_m'] as num).toDouble(),
       height = (json['height_m'] as num).toDouble(),
+      refuge = json['refuge'] as String,
+      contextRoads = (json['context_roads'] as List? ?? const [])
+          .map((road) => pointsFrom(road as List))
+          .toList(),
       forest = (json['forest_outline'] as List)
           .map((e) => Point.fromList(e as List))
+          .toList(),
+      forestPolygons = (json['forest_polygons'] as List? ?? const [])
+          .map((ring) => pointsFrom(ring as List))
           .toList(),
       nodes = (json['nodes'] as Json).map(
         (id, node) => MapEntry(id, VillageNode(id, node as Json)),
@@ -56,7 +79,10 @@ class Village {
 
   final double width;
   final double height;
+  final String refuge;
   final List<Point> forest;
+  final List<List<Point>> forestPolygons;
+  final List<List<Point>> contextRoads;
   final Map<String, VillageNode> nodes;
   final List<List<String>> walkways;
   final List<Road> roads;
@@ -64,6 +90,7 @@ class Village {
   String nameOf(String id) => nodes[id]?.name ?? id;
 
   String roadName(Road road) {
+    if (road.name case final String name) return name;
     for (final id in road.ends) {
       if (nodes[id]?.kind == 'gate') {
         return '${nameOf(id)} · ${nameOf(road.ends.firstWhere((end) => end != id))}';
@@ -76,10 +103,12 @@ class Village {
 class Scenario {
   Scenario(Json json)
     : id = json['id'] as String,
+      site = json['site'] as String?,
       name = json['name'] as String,
       description = json['description'] as String;
 
   final String id;
+  final String? site;
   final String name;
   final String description;
 }
@@ -147,6 +176,7 @@ class FireLayer {
 class ScenarioResult {
   ScenarioResult(Json json)
     : scenario = Scenario(json['scenario'] as Json),
+      village = json['map'] == null ? null : Village(json['map'] as Json),
       horizon = (json['hazard'] as Json)['horizon_s'] as int,
       roadClosures = Map<String, int>.from(
         (json['hazard'] as Json)['roads'] as Json,
@@ -162,6 +192,7 @@ class ScenarioResult {
           .toList();
 
   final Scenario scenario;
+  final Village? village;
   final int horizon;
   final Map<String, int> roadClosures;
   final Map<String, int> stopClosures;
@@ -186,9 +217,7 @@ abstract class ScenarioSource {
 }
 
 class BundledScenarios extends ScenarioSource {
-  late final Future<Json> _bundle = rootBundle
-      .loadString('assets/scenarios.json')
-      .then((text) => jsonDecode(text) as Json);
+  late final Future<Json> _bundle = loadJsonAsset('assets/scenarios.json');
 
   @override
   bool get isDemo => true;

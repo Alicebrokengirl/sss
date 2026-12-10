@@ -63,6 +63,29 @@ void main() {
     expect(find.text('35:10'), findsOneWidget);
   });
 
+  testWidgets('Ukraine map opens a pilot on the real regional street layer', (
+    tester,
+  ) async {
+    await tester.pumpWidget(LastBusApp(source: BundledScenarios()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Україна'));
+    await tester.pumpAndSettle();
+    expect(find.text('Карта України'), findsOneWidget);
+
+    await tester.tap(find.text('Схід'));
+    await tester.pumpAndSettle();
+    expect(find.text('Маяки'), findsNothing);
+    final natalyne = find.text('Наталине');
+    await tester.ensureVisible(natalyne);
+    await tester.tap(natalyne);
+    await tester.pumpAndSettle();
+    expect(find.text('Наталине · базовий'), findsWidgets);
+    expect(
+      tester.widget<VillageMap>(find.byType(VillageMap)).village.contextRoads,
+      isNotEmpty,
+    );
+  });
+
   testWidgets('renders with a small viewport and larger type', (tester) async {
     tester.view.physicalSize = const Size(320, 690);
     tester.view.devicePixelRatio = 1;

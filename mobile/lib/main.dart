@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'scenario_data.dart';
+import 'ukraine_map.dart';
 import 'village_map.dart';
 
 void main() {
@@ -31,6 +32,7 @@ class LastBusApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(
         seedColor: routeColor,
         surface: const Color(0xfff8f7f2),
+        primaryContainer: const Color(0xffdeeee5),
       ),
       scaffoldBackgroundColor: const Color(0xfff8f7f2),
       useMaterial3: true,
@@ -117,7 +119,10 @@ class _HomeState extends State<_Home> {
           _alternate = null;
           _inspectedStop = result.recommended.firstOrNull;
           _comparisonScenario = _library!.scenarios
-              .where((option) => option.id != id)
+              .where(
+                (option) =>
+                    option.id != id && option.site == result.scenario.site,
+              )
               .firstOrNull
               ?.id;
         }
@@ -185,6 +190,7 @@ class _HomeState extends State<_Home> {
             icon: Icon(Icons.compare_arrows),
             label: 'Порівняння',
           ),
+          NavigationDestination(icon: Icon(Icons.public), label: 'Україна'),
         ],
       ),
       body: SafeArea(
@@ -199,102 +205,114 @@ class _HomeState extends State<_Home> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: _Tag(
-                      icon: Icons.science_outlined,
-                      text: _source.isDemo
-                          ? 'ДЕМОНСТРАЦІЙНІ ДАНІ'
-                          : 'МОДЕЛЬНЕ СЕЛИЩЕ',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _page == 0 ? 'План евакуації' : 'Порівняння сценаріїв',
-                    style: typography.headlineMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _page == 0
-                        ? 'Чи встигне останній рейс до закриття дороги?'
-                        : 'Перевірте, чи змінюється рекомендована зупинка за інших умов.',
-                    style: typography.bodyLarge,
-                  ),
-                  const SizedBox(height: 20),
-                  if (_page == 0 && library != null) ...[
-                    _scenarioPicker(library.scenarios, _selectedScenario, (
-                      value,
-                    ) {
-                      setState(() => _selectedScenario = value);
-                    }),
-                    const SizedBox(height: 10),
-                    FilledButton.icon(
-                      onPressed: _busy ? null : () => _calculate(),
-                      icon: const Icon(Icons.calculate_outlined),
-                      label: const Text('Розрахувати'),
-                    ),
-                    if (_selectedScenario != result?.scenario.id)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Text(
-                          'Для вибраного сценарію натисніть «Розрахувати».',
-                        ),
-                      ),
-                  ],
-                  if (_busy)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: LinearProgressIndicator(
-                        semanticsLabel: 'Виконується розрахунок',
+                  if (_page == 2)
+                    UkraineMap(
+                      openSite: _openSite,
+                      availableSites: {
+                        for (final option in library?.scenarios ?? <Scenario>[])
+                          if (option.site case final String site) site,
+                      },
+                    )
+                  else ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _Tag(
+                        icon: Icons.science_outlined,
+                        text: _source.isDemo
+                            ? 'ДЕМОНСТРАЦІЙНІ ДАНІ'
+                            : 'СЦЕНАРНА МОДЕЛЬ',
                       ),
                     ),
-                  if (_error case final String error)
-                    Card(
-                      color: colors.errorContainer,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(error),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () {
-                                          if (library == null) {
-                                            _load();
-                                          } else {
-                                            _calculate(comparison: _page == 1);
-                                          }
-                                        },
-                                  child: const Text('Повторити'),
-                                ),
-                                if (!_source.isDemo)
-                                  TextButton(
-                                    onPressed: _busy ? null : _useDemo,
-                                    child: const Text('Відкрити демо'),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+                    const SizedBox(height: 12),
+                    Text(
+                      _page == 0 ? 'План евакуації' : 'Порівняння сценаріїв',
+                      style: typography.headlineMedium,
                     ),
-                  if (library != null && result != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _page == 0
+                          ? 'Чи встигне останній рейс до закриття дороги?'
+                          : 'Перевірте, чи змінюється рекомендована зупинка за інших умов.',
+                      style: typography.bodyLarge,
+                    ),
                     const SizedBox(height: 20),
-                    if (_page == 0)
-                      ..._planPage(library.village, result)
-                    else
-                      ..._comparePage(library, result),
-                  ] else if (_page == 1 && !_busy && _error == null)
-                    const Text('Спочатку розрахуйте план на вкладці «План».'),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Для порівняння сценаріїв. Не є повідомленням про реальну небезпеку.',
-                  ),
+                    if (_page == 0 && library != null) ...[
+                      _scenarioPicker(library.scenarios, _selectedScenario, (
+                        value,
+                      ) {
+                        setState(() => _selectedScenario = value);
+                      }),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        onPressed: _busy ? null : () => _calculate(),
+                        icon: const Icon(Icons.calculate_outlined),
+                        label: const Text('Розрахувати'),
+                      ),
+                      if (_selectedScenario != result?.scenario.id)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Для вибраного сценарію натисніть «Розрахувати».',
+                          ),
+                        ),
+                    ],
+                    if (_busy)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: LinearProgressIndicator(
+                          semanticsLabel: 'Виконується розрахунок',
+                        ),
+                      ),
+                    if (_error case final String error)
+                      Card(
+                        color: colors.errorContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(error),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  TextButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () {
+                                            if (library == null) {
+                                              _load();
+                                            } else {
+                                              _calculate(
+                                                comparison: _page == 1,
+                                              );
+                                            }
+                                          },
+                                    child: const Text('Повторити'),
+                                  ),
+                                  if (!_source.isDemo)
+                                    TextButton(
+                                      onPressed: _busy ? null : _useDemo,
+                                      child: const Text('Відкрити демо'),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (library != null && result != null) ...[
+                      const SizedBox(height: 20),
+                      if (_page == 0)
+                        ..._planPage(library.village, result)
+                      else
+                        ..._comparePage(library, result),
+                    ] else if (_page == 1 && !_busy && _error == null)
+                      const Text('Спочатку розрахуйте план на вкладці «План».'),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Для порівняння сценаріїв. Не є повідомленням про реальну небезпеку.',
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -302,6 +320,18 @@ class _HomeState extends State<_Home> {
         ),
       ),
     );
+  }
+
+  void _openSite(String site) {
+    final scenario = _library?.scenarios
+        .where((option) => option.site == site)
+        .firstOrNull;
+    if (scenario == null) return;
+    setState(() {
+      _selectedScenario = scenario.id;
+      _page = 0;
+    });
+    _calculate();
   }
 
   Widget _scenarioPicker(
@@ -336,6 +366,7 @@ class _HomeState extends State<_Home> {
   }
 
   List<Widget> _planPage(Village village, ScenarioResult result) {
+    village = result.village ?? village;
     final plan = result.plans
         .where((plan) => plan.stop == _inspectedStop)
         .firstOrNull;
@@ -344,6 +375,13 @@ class _HomeState extends State<_Home> {
       const SizedBox(height: 20),
       _heading('Карта евакуації'),
       const SizedBox(height: 8),
+      if (result.village != null)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Зупинки, пункт прийому й перекриття — умовні. Геометрія вулиць: © OpenStreetMap contributors.',
+          ),
+        ),
       VillageMap(key: _mapKey, village: village, result: result, plan: plan),
       const SizedBox(height: 16),
       _heading('Зупинки й рейси'),
@@ -363,11 +401,16 @@ class _HomeState extends State<_Home> {
 
   List<Widget> _comparePage(ScenarioLibrary library, ScenarioResult result) {
     final comparison = _alternate;
+    final village = result.village ?? library.village;
     final options = library.scenarios
-        .where((option) => option.id != result.scenario.id)
+        .where(
+          (option) =>
+              option.id != result.scenario.id &&
+              option.site == result.scenario.site,
+        )
         .toList();
     return [
-      _Recommendation(village: library.village, result: result),
+      _Recommendation(village: village, result: result),
       if (options.isNotEmpty) ...[
         const SizedBox(height: 16),
         _scenarioPicker(
@@ -386,7 +429,7 @@ class _HomeState extends State<_Home> {
       ],
       if (comparison != null) ...[
         const SizedBox(height: 16),
-        _Recommendation(village: library.village, result: comparison),
+        _Recommendation(village: village, result: comparison),
         const SizedBox(height: 16),
         _heading('Різниця за зупинками'),
         const SizedBox(height: 10),
@@ -403,7 +446,7 @@ class _HomeState extends State<_Home> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        library.village.nameOf(before.stop),
+                        village.nameOf(before.stop),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
@@ -414,7 +457,7 @@ class _HomeState extends State<_Home> {
                       ),
                       if (after.unserved.isNotEmpty)
                         Text(
-                          'Не встигли: ${districtCounts(library.village, after.unserved)}',
+                          'Не встигли: ${districtCounts(village, after.unserved)}',
                         ),
                     ],
                   ),
@@ -447,6 +490,7 @@ class _Recommendation extends StatelessWidget {
         .where((plan) => result.recommended.contains(plan.stop))
         .firstOrNull;
     final hasDemand = result.plans.any((plan) => plan.total > 0);
+    final refugeCloses = result.stopClosures[village.refuge];
     return Card(
       color: best?.delivered == best?.total && best != null
           ? theme.colorScheme.primaryContainer
@@ -458,14 +502,20 @@ class _Recommendation extends StatelessWidget {
           children: [
             Text(result.scenario.name, style: theme.textTheme.labelLarge),
             const SizedBox(height: 8),
-            if (best == null)
+            if (best == null) ...[
               Text(
                 hasDemand
                     ? 'За цих умов жоден план не доставляє людей.'
                     : 'Автобус не потрібен.',
                 style: theme.textTheme.titleLarge,
-              )
-            else ...[
+              ),
+              if (hasDemand &&
+                  refugeCloses != null &&
+                  refugeCloses <= result.horizon)
+                Text(
+                  'Умовний пункт прийому стає недоступним на ${modelTime(refugeCloses)} від оповіщення.',
+                ),
+            ] else ...[
               Text(
                 result.recommended.length == 1
                     ? 'Рекомендована зупинка'

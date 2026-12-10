@@ -47,9 +47,11 @@ def simulate_fire(village, weather, horizon_s):
     start = int(x // cell_m), int(y // cell_m)
     if not (0 <= x < village["width_m"] and 0 <= y < village["height_m"]):
         raise ValueError("Осередок пожежі має бути в межах карти.")
-    polygon = village["forest_outline"]
+    polygons = village.get("forest_polygons", [village["forest_outline"]])
     fuel = {
-        (col, row): weather["forest_m_per_s"] if inside_polygon((col + 0.5) * cell_m, (row + 0.5) * cell_m, polygon)
+        (col, row): weather["forest_m_per_s"] if any(
+            inside_polygon((col + 0.5) * cell_m, (row + 0.5) * cell_m, polygon) for polygon in polygons
+        )
         else weather["open_m_per_s"]
         for col in range(columns) for row in range(rows)
     }
@@ -121,14 +123,18 @@ def project_closures(village, grid, buffer_m, reserve_s):
 
     def limits(objects):
         deadlines = {}
-        for key, first, second in objects:
-            closes = closure_time(grid, xy[first], xy[second], buffer_m, reserve_s)
-            if closes is not None:
-                deadlines[key] = closes
+        for key, points in objects:
+            times = (closure_time(grid, first, second, buffer_m, reserve_s)
+                     for first, second in zip(points, points[1:]))
+            earliest = min((time for time in times if time is not None), default=None)
+            if earliest is not None:
+                deadlines[key] = earliest
         return deadlines
 
+    roads = {walkway_id(*road["ends"]): road.get("geometry_xy_m", [xy[key] for key in road["ends"]])
+             for road in village["roads"]}
     return (
-        limits((road["id"], *road["ends"]) for road in village["roads"]),
-        limits((walkway_id(a, b), a, b) for a, b in village["walkways"]),
-        limits((node, node, node) for node in xy),
+        limits((road["id"], road.get("geometry_xy_m", [xy[key] for key in road["ends"]])) for road in village["roads"]),
+        limits((walkway_id(a, b), roads.get(walkway_id(a, b), [xy[a], xy[b]])) for a, b in village["walkways"]),
+        limits((node, [point, point]) for node, point in xy.items()),
     )

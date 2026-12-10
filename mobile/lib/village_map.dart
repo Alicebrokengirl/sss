@@ -69,7 +69,8 @@ class _VillageMapState extends State<VillageMap> {
           children: [
             const _LegendItem(Icons.route, routeColor, 'Маршрут автобуса'),
             const _LegendItem(Icons.block, closedColor, 'Дорога закрита'),
-            const _LegendItem(Icons.more_horiz, Color(0xff6b736d), 'Пішки'),
+            if (village.contextRoads.isEmpty)
+              const _LegendItem(Icons.more_horiz, Color(0xff6b736d), 'Пішки'),
             if (result.fire != null)
               const _LegendItem(Icons.grid_on, fireColor, 'Модель пожежі'),
           ],
@@ -155,8 +156,32 @@ class _MapPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.drawColor(const Color(0xfff2f0e4), BlendMode.src);
-    final forest = Path()..addPolygon(map.forest.map(toOffset).toList(), true);
-    canvas.drawPath(forest, Paint()..color = const Color(0xffd2ddc6));
+    for (final ring in map.forestPolygons) {
+      final forest = Path()..addPolygon(ring.map(toOffset).toList(), true);
+      canvas.drawPath(forest, Paint()..color = const Color(0xffd2ddc6));
+    }
+    if (map.forest.isNotEmpty) {
+      final forest = Path()
+        ..addPolygon(map.forest.map(toOffset).toList(), true);
+      canvas.drawPath(forest, Paint()..color = const Color(0xffd2ddc6));
+      _mapLabel(
+        canvas,
+        size,
+        'ЛІС',
+        Offset(size.width * .12, size.height * .16),
+        const Color(0xff42634c),
+      );
+    }
+    final backgroundRoad = Paint()
+      ..color = const Color(0xffc4c1ae)
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+    for (final line in map.contextRoads) {
+      canvas.drawPath(
+        Path()..addPolygon(line.map(toOffset).toList(), false),
+        backgroundRoad,
+      );
+    }
     if (result.fire case final FireLayer fire) {
       final cell = fire.cell * scale;
       final fill = Paint()..color = fireColor.withValues(alpha: .34);
@@ -174,7 +199,8 @@ class _MapPainter extends CustomPainter {
     }
 
     final walkway = Paint()..color = const Color(0xff727d72);
-    for (final ends in map.walkways) {
+    for (final ends
+        in map.contextRoads.isEmpty ? map.walkways : const <List<String>>[]) {
       final start = at(ends.first);
       final end = at(ends.last);
       final length = (end - start).distance;
@@ -195,15 +221,20 @@ class _MapPainter extends CustomPainter {
           : featured
           ? routeColor
           : const Color(0xff78817b);
-      canvas.drawLine(
-        start,
-        end,
+      final geometry = road.geometry.isEmpty
+          ? [start, end]
+          : road.geometry.map(toOffset).toList();
+      canvas.drawPath(
+        Path()..addPolygon(geometry, false),
         Paint()
           ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
           ..strokeWidth = featured ? 4 : 2,
       );
       if (blocked) {
-        final center = Offset.lerp(start, end, .55)!;
+        final middle = (geometry.length - 1) ~/ 2;
+        final center = Offset.lerp(geometry[middle], geometry[middle + 1], .5)!;
         canvas.drawCircle(center, 7, Paint()..color = closedColor);
         final cross = Paint()
           ..color = Colors.white
@@ -221,13 +252,6 @@ class _MapPainter extends CustomPainter {
       }
     }
 
-    _mapLabel(
-      canvas,
-      size,
-      'ЛІС',
-      Offset(size.width * .12, size.height * .16),
-      const Color(0xff42634c),
-    );
     for (final node in map.nodes.values) {
       final point = toOffset(node.point);
       final active = node.id == plan?.stop;
@@ -281,7 +305,8 @@ class _MapPainter extends CustomPainter {
       2.0,
       size.width - painter.width - 2,
     );
-    final position = Offset(x.toDouble(), point.dy);
+    final y = point.dy.clamp(2.0, size.height - painter.height - 2.0);
+    final position = Offset(x.toDouble(), y.toDouble());
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         (position & painter.size).inflate(2),

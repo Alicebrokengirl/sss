@@ -12,7 +12,10 @@ from wildfire import project_closures, simulate_fire
 
 
 def load_scenarios():
-    return json.loads(Path(__file__).with_name("scenarios.json").read_text(encoding="utf-8"))
+    directory = Path(__file__).parent
+    config = json.loads((directory / "scenarios.json").read_text(encoding="utf-8"))
+    config["sites"] = json.loads((directory / "regional_sites.json").read_text(encoding="utf-8"))
+    return config
 
 
 @dataclass(frozen=True)
@@ -87,7 +90,9 @@ def walking_arrival(walking, hazard, group, stop):
 def walking_network(village):
     edges = defaultdict(list)
     for first, second in village["walkways"]:
-        length_m = dist(village["nodes"][first]["xy_m"], village["nodes"][second]["xy_m"])
+        length_m = village.get("walkway_lengths_m", {}).get(walkway_id(first, second))
+        if length_m is None:
+            length_m = dist(village["nodes"][first]["xy_m"], village["nodes"][second]["xy_m"])
         edges[first].append((second, length_m))
         edges[second].append((first, length_m))
     return edges
@@ -305,6 +310,16 @@ def earliest_closures(projected, declared):
 
 def calculate(village, config, scenario):
     hazard = hazard_for(config, scenario)
+    profile = config.get("sites", {}).get(scenario.get("site"))
+    traffic = config["traffic"]
+    if profile is not None:
+        village, traffic = profile["map"], profile["traffic"]
+        if "focus_closes_s" in scenario:
+            hazard = Hazard(
+                hazard.horizon_s, earliest_closures(
+                    hazard.roads, {profile["focus_road"]: scenario["focus_closes_s"]}
+                ), hazard.walkways, hazard.nodes,
+            )
     fire = None
     if "fire" in scenario:
         weather = scenario["fire"]
@@ -316,11 +331,16 @@ def calculate(village, config, scenario):
         )
         fire = grid.for_display()
     return {
-        "scenario": {key: scenario[key] for key in ("id", "name", "description")},
+        "scenario": scenario_info(scenario),
         "hazard": asdict(hazard),
         "fire": fire,
-        **compare(village, hazard, config["traffic"]),
+        **({"map": village} if profile is not None else {}),
+        **compare(village, hazard, traffic),
     }
+
+
+def scenario_info(scenario):
+    return {key: scenario[key] for key in ("id", "name", "description", "site") if key in scenario}
 
 
 if __name__ == "__main__":
