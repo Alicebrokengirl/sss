@@ -1,0 +1,37 @@
+{
+  "width_m": 1840,
+  "height_m": 1200,
+  "forest_outline": [[35, 45], [1320, 45], [1470, 210], [1310, 370], [1070, 320], [590, 335], [420, 480], [320, 810], [35, 850]],
+  "nodes": {
+    "center": {"name": "Центр", "kind": "district", "xy_m": [660, 620]},
+    "north": {"name": "Північ", "kind": "district", "xy_m": [690, 385]},
+    "edge": {"name": "Околиця", "kind": "district", "xy_m": [490, 820]},
+    "school": {"name": "Школа", "kind": "stop", "xy_m": [780, 545]},
+    "clinic": {"name": "Амбулаторія", "kind": "stop", "xy_m": [1030, 500]},
+    "junction": {"name": "Перехрестя", "kind": "stop", "xy_m": [840, 975]},
+    "school_gate": {"name": "Шкільна", "kind": "gate", "xy_m": [1200, 685]},
+    "east_gate": {"name": "Східна", "kind": "gate", "xy_m": [1320, 480]},
+    "bypass_gate": {"name": "Об’їзна", "kind": "gate", "xy_m": [1260, 1000]},
+    "refuge": {"name": "Пункт прийому", "kind": "refuge", "xy_m": [1640, 765]}
+  },
+  "groups": [
+    {"node": "center", "people": 10, "preparation_s": 120, "walk_m_per_s": 1.2},
+    {"node": "north", "people": 8, "preparation_s": 290, "walk_m_per_s": 1.0},
+    {"node": "edge", "people": 6, "preparation_s": 330, "walk_m_per_s": 0.7}
+  ],
+  "bus": {"garage": "refuge", "seats": 12, "boarding_s_per_person": 15, "turnaround_s": 120, "max_trips": 2},
+  "refuge": "refuge",
+  "walkways": [
+    ["center", "school"], ["center", "clinic"], ["center", "junction"],
+    ["north", "school"], ["north", "clinic"],
+    ["edge", "school"], ["edge", "junction"]
+  ],
+  "roads": [
+    {"id": "school-local", "ends": ["school", "school_gate"], "bus_travel_s": 145},
+    {"id": "school-exit", "ends": ["school_gate", "refuge"], "bus_travel_s": 215, "headway_s": 50},
+    {"id": "east-local", "ends": ["clinic", "east_gate"], "bus_travel_s": 140},
+    {"id": "east-exit", "ends": ["east_gate", "refuge"], "bus_travel_s": 220, "headway_s": 30},
+    {"id": "bypass-local", "ends": ["junction", "bypass_gate"], "bus_travel_s": 205},
+    {"id": "bypass-exit", "ends": ["bypass_gate", "refuge"], "bus_travel_s": 235, "headway_s": 35}
+  ]
+}
