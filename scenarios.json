@@ -1,0 +1,22 @@
+{
+  "horizon_s": 5400,
+  "traffic": [
+    {"road": "school-exit", "from": "school_gate", "first_s": 350, "every_s": 15, "count": 20},
+    {"road": "east-exit", "from": "east_gate", "first_s": 450, "every_s": 15, "count": 5},
+    {"road": "bypass-exit", "from": "bypass_gate", "first_s": 650, "every_s": 15, "count": 7}
+  ],
+  "scenarios": [
+    {
+      "id": "baseline",
+      "name": "Базовий сценарій",
+      "description": "Заданий час закриття кожного виїзду.",
+      "road_closes_s": {"school-exit": 3300, "east-exit": 3000, "bypass-exit": 3300}
+    },
+    {
+      "id": "east-early",
+      "name": "Раннє закриття Східної дороги",
+      "description": "Східна дорога закривається раніше за базовий сценарій.",
+      "road_closes_s": {"school-exit": 3300, "east-exit": 1700, "bypass-exit": 3300}
+    }
+  ]
+}
