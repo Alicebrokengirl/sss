@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'scenario_data.dart' show Json;
+import 'transport_data.dart';
 
 class FireObservation {
   FireObservation.fromJson(Json json)
@@ -155,6 +156,8 @@ abstract class MonitoringSource {
   Future<List<PlaceResult>> search(String query);
   Future<Json?> signalHistory() async => null;
   Future<Json?> validationReport() async => null;
+  Future<TransportBoard> transportBoard() async =>
+      const TransportBoard.unconfigured();
   void dispose() {}
 }
 
@@ -237,6 +240,10 @@ class MonitoringApi extends MonitoringSource {
 
   @override
   Future<Json?> signalHistory() => _get('signals');
+
+  @override
+  Future<TransportBoard> transportBoard() async =>
+      TransportBoard.fromJson(await _get('transport'));
 
   @override
   Future<Json?> validationReport() async {

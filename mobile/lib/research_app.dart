@@ -5,8 +5,12 @@ import 'design_system.dart';
 import 'observation_panel.dart';
 import 'scenario_data.dart';
 import 'threat_panel.dart';
+import 'transport_data.dart';
+import 'transport_screen.dart';
 import 'ukraine_map.dart';
 import 'village_map.dart';
+
+const evacuationRoute = '/evacuation';
 
 void runResearchApp() {
   const endpoint = String.fromEnvironment('API_BASE_URL');
@@ -33,21 +37,27 @@ class LastBusApp extends StatelessWidget {
     supportedLocales: const [Locale('uk')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: buildAppTheme(),
-    home: _Home(source: source, initialScenario: initialScenario),
+    home: ResearchScreen(source: source, initialScenario: initialScenario),
   );
 }
 
-class _Home extends StatefulWidget {
-  const _Home({required this.source, this.initialScenario});
+class ResearchScreen extends StatefulWidget {
+  const ResearchScreen({
+    super.key,
+    required this.source,
+    this.initialScenario,
+    this.loadCommunityTrips,
+  });
 
   final ScenarioSource source;
   final String? initialScenario;
+  final Future<TransportBoard> Function()? loadCommunityTrips;
 
   @override
-  State<_Home> createState() => _HomeState();
+  State<ResearchScreen> createState() => _ResearchScreenState();
 }
 
-class _HomeState extends State<_Home> {
+class _ResearchScreenState extends State<ResearchScreen> {
   final _mapKey = GlobalKey();
   late ScenarioSource _source;
   ScenarioLibrary? _library;
@@ -177,20 +187,33 @@ class _HomeState extends State<_Home> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Останній автобус'),
-        leading: const Padding(
-          padding: EdgeInsets.all(12),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.forest,
-              borderRadius: BorderRadius.all(Radius.circular(10)),
+        leading: Navigator.of(context).canPop()
+            ? const BackButton()
+            : const Padding(
+                padding: EdgeInsets.all(12),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.forest,
+                    borderRadius: BorderRadius.all(Radius.circular(10)),
+                  ),
+                  child: Icon(
+                    Icons.local_fire_department_outlined,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+              ),
+        actions: [
+          if (widget.loadCommunityTrips
+              case final Future<TransportBoard> Function() load)
+            IconButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => TransportScreen(load: load)),
+              ),
+              tooltip: 'Рейси громади',
+              icon: const Icon(Icons.list_alt_outlined),
             ),
-            child: Icon(
-              Icons.local_fire_department_outlined,
-              color: Colors.white,
-              size: 22,
-            ),
-          ),
-        ),
+        ],
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1),
@@ -260,6 +283,22 @@ class _HomeState extends State<_Home> {
                       style: typography.bodyLarge,
                     ),
                     const SizedBox(height: 20),
+                    if (_page == 0 && library != null && result != null) ...[
+                      _Recommendation(
+                        village: result.village ?? library.village,
+                        result: result,
+                      ),
+                      if (_inspectedStop case final String stop)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: OutlinedButton.icon(
+                            onPressed: () => _showRoute(stop),
+                            icon: const Icon(Icons.route_outlined),
+                            label: const Text('До карти рейсів'),
+                          ),
+                        ),
+                      const SizedBox(height: 20),
+                    ],
                     if (_page == 0 && library != null) ...[
                       _scenarioPicker(library.scenarios, _selectedScenario, (
                         value,
@@ -406,8 +445,6 @@ class _HomeState extends State<_Home> {
         const SizedBox(height: 16),
       ],
       ThreatPanel(village: village, result: result),
-      const SizedBox(height: 16),
-      _Recommendation(village: village, result: result),
       const SizedBox(height: 20),
       const SectionHeading(
         'Перевірка плану на карті',

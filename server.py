@@ -15,11 +15,13 @@ from early_warning import BackgroundMonitor, SignalHistory, configured_feed
 from spread_assessment import AssessmentBusy, SpreadAssessmentService, WeatherUnavailable
 from geography import GeographyProvider, GeographyUnavailable
 from meteosat import MeteosatSource
+from transport import TransportFeed
 
 
-def handler_for(village, config, *, feed=None, places=None, web_dir=None, assessments=None, monitor=None):
+def handler_for(village, config, *, feed=None, places=None, web_dir=None, assessments=None, monitor=None, transport=None):
     cases = {scenario["id"]: scenario for scenario in config["scenarios"]}
     web_root = Path(web_dir).resolve() if web_dir else None
+    transport_feed = transport if transport is not None else TransportFeed()
 
     class Handler(BaseHTTPRequestHandler):
         def send_json(self, payload, status=HTTPStatus.OK):
@@ -36,6 +38,8 @@ def handler_for(village, config, *, feed=None, places=None, web_dir=None, assess
             url = urlsplit(self.path)
             if url.path == "/api/health":
                 self.send_json({"status": "ok", "service": "last-bus-fire-monitor"})
+            elif url.path == "/api/transport":
+                self.send_json(transport_feed.snapshot())
             elif url.path == "/api/spread/sites":
                 self.send_json(assessments.sites() if assessments else [])
             elif url.path == "/api/fire-feed":
@@ -118,12 +122,18 @@ def main():
     parser.add_argument("--observations", help="датований JSON-знімок з observations.py")
     parser.add_argument("--web-dir", type=Path, help="каталог зібраного Flutter web preview; API та UI на одному origin")
     parser.add_argument("--cache-dir", type=Path, default=Path(__file__).parent / ".local", help="кеш поточних спостережень")
+    parser.add_argument("--transport-feed", type=Path, help="публічний JSON-знімок рейсів від громади або перевізника")
+    parser.add_argument("--transport-source-url", help="перевірена HTTPS-адреса офіційного повідомлення або каналу")
     args = parser.parse_args()
+    try:
+        transport = TransportFeed(args.transport_feed, args.transport_source_url)
+    except ValueError as error:
+        parser.error(str(error))
     feed = configured_feed(args.cache_dir)
     monitor = BackgroundMonitor(feed, SignalHistory(args.cache_dir / "signals.sqlite3"), meteosat=MeteosatSource())
     config = load_scenarios(args.observations)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(
-        load_map(), config, feed=feed, places=PlaceSearch(), web_dir=args.web_dir,
+        load_map(), config, feed=feed, places=PlaceSearch(), web_dir=args.web_dir, transport=transport,
         assessments=SpreadAssessmentService(config, geography=GeographyProvider(args.cache_dir / "geography")), monitor=monitor,
     )) as server:
         print(f"http://127.0.0.1:{server.server_port}", flush=True)

@@ -2,9 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'design_system.dart';
 import 'fire_map_screen.dart';
 import 'monitoring_data.dart';
 import 'monitoring_widgets.dart';
+import 'research_app.dart';
+import 'scenario_data.dart' show BundledScenarios;
 import 'spread_data.dart';
 
 void main() {
@@ -38,6 +41,15 @@ class FireMapApp extends StatelessWidget {
     supportedLocales: const [Locale('uk')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: buildMonitoringTheme(),
+    routes: {
+      evacuationRoute: (_) => Theme(
+        data: buildAppTheme(),
+        child: ResearchScreen(
+          source: BundledScenarios(),
+          loadCommunityTrips: source.transportBoard,
+        ),
+      ),
+    },
     home: FireMapScreen(
       source: source,
       mapTiles: mapTiles,

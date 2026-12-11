@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'monitoring_data.dart';
 import 'monitoring_widgets.dart';
+import 'research_app.dart' show evacuationRoute;
 import 'scenario_data.dart' show Json, loadJsonAsset;
 import 'spread_data.dart';
 import 'spread_panel.dart';
@@ -666,6 +667,12 @@ class _FireMapScreenState extends State<FireMapScreen>
         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
       ),
       actions: [
+        IconButton(
+          onPressed: () =>
+              Navigator.of(context).pushNamed<void>(evacuationRoute),
+          tooltip: 'Модель евакуації',
+          icon: const Icon(Icons.directions_bus_outlined),
+        ),
         if (widget.spreadSource != null)
           IconButton(
             onPressed: _pilot != null
