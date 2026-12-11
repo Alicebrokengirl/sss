@@ -11,6 +11,7 @@ from evacuation import load_scenarios
 from server import handler_for
 from spread_assessment import SpreadAssessmentService, WeatherUnavailable
 from geography import LocalFrame
+from import_geography import SITES
 
 
 class SpreadAssessmentTests(unittest.TestCase):
@@ -85,6 +86,70 @@ class SpreadAssessmentTests(unittest.TestCase):
         self.service.assess(self.request)
         self.assertEqual(self.calls, 2)
 
+    def test_moving_fire_changes_the_pickup_and_number_delivered(self):
+        village = self.config["sites"]["maiaky"]["map"]
+        frame = LocalFrame(*SITES["maiaky"][2:], village["width_m"], village["height_m"])
+
+        def assess(point):
+            longitude, latitude = frame.unproject(*point)
+            return self.service.assess({
+                "site": "maiaky", "latitude": latitude, "longitude": longitude, "horizon_minutes": 90,
+            })["evacuation"]
+
+        full = assess((100, 100))
+        full_plan = full["plans"][0]
+        self.assertEqual(full["recommended"], ["stop-b"])
+        self.assertEqual(full_plan["delivered"], full["total"])
+        self.assertEqual(len(full_plan["trips"]), 2)
+        for trip in full_plan["trips"]:
+            self.assertLessEqual(trip["people"], full["bus_seats"])
+            self.assertEqual(trip["inbound"][-1], full_plan["pickup"]["coordinates"])
+            self.assertEqual(trip["outbound"][0], full_plan["pickup"]["coordinates"])
+            self.assertEqual(trip["outbound"][-1], full["refuge"]["coordinates"])
+            self.assertLess(trip["pickup_arrival_s"], trip["departure_s"])
+            self.assertLess(trip["departure_s"], trip["arrival_s"])
+
+        partial = assess((500, 900))
+        partial_plan = partial["plans"][0]
+        self.assertEqual(partial["recommended"], ["stop-a"])
+        self.assertEqual(partial_plan["delivered"], 9)
+        self.assertEqual(partial["total"] - partial_plan["delivered"],
+                         sum(group["people"] for group in partial_plan["unserved"]))
+        self.assertGreater(partial_plan["margin_s"], 0)
+
+        blocked = assess(village["nodes"]["refuge"]["xy_m"])
+        self.assertFalse(blocked["refuge_available"])
+        self.assertEqual(blocked["status"], "no_feasible_plan")
+        self.assertEqual(blocked["recommended"], [])
+        self.assertTrue(all(not plan["trips"] for plan in blocked["plans"]))
+
+    def test_country_mode_projects_a_pilot_onto_the_requested_grid(self):
+        latitude, longitude = SITES["maiaky"][2:]
+        frame = LocalFrame(round(latitude, 3), round(longitude, 3))
+        village = {
+            "width_m": frame.width, "height_m": frame.height, "forest_outline": [],
+            "forest_polygons": [], "roads": [], "nodes": {}, "objects": [],
+            "georeference": {"latitude": frame.latitude, "longitude": frame.longitude}, "name": "Local area",
+        }
+
+        class Provider:
+            def get(self, latitude, longitude):
+                return {"map": village, "geography": {"source": "test", "fetched_at": "2026-12-10T12:00:00Z"}}
+
+        self.service.geography = Provider()
+        assessment = self.service.assess({"site": "ukraine", "latitude": latitude, "longitude": longitude})
+        plan = assessment["evacuation"]
+        self.assertEqual(plan["site"], "maiaky")
+        source = self.config["sites"]["maiaky"]["map"]
+        original = LocalFrame(latitude, longitude, source["width_m"], source["height_m"])
+        self.assertEqual(plan["refuge"]["coordinates"],
+                         original.unproject(*source["nodes"][source["refuge"]]["xy_m"]))
+
+        # If the loaded window cuts off a road, do not substitute another locality's graph.
+        village["width_m"] = 1100
+        assessment = self.service.assess({"site": "ukraine", "latitude": latitude, "longitude": longitude})
+        self.assertEqual(assessment["evacuation"]["status"], "unavailable")
+
     def test_http_sites_assessment_and_bad_request(self):
         handler = handler_for(load_map(), self.config, assessments=self.service)
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -125,6 +190,7 @@ class SpreadAssessmentTests(unittest.TestCase):
                    'firebreaks': [{'points': [frame.unproject(300, 5), frame.unproject(300, 495)], 'width_m': 50, 'spread_factor': .1}]}
         result = service.assess(request)
         self.assertEqual(result['site']['name'], 'Requested area')
+        self.assertEqual(result['evacuation']['status'], 'unavailable')
         self.assertEqual(result['site']['center'], [30.52, 50.45])
         self.assertEqual(len(result['targets']), 1)
         change = result['comparison']['changes'][0]

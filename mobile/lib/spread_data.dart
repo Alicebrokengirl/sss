@@ -80,6 +80,89 @@ class SpreadTarget {
   final List<LatLng> points;
 }
 
+class EvacuationPlace {
+  EvacuationPlace(Json json)
+    : name = json['name'] as String,
+      point = geoPoint(json['coordinates'] as List);
+
+  final String name;
+  final LatLng point;
+}
+
+class EvacuationTrip {
+  EvacuationTrip(Json json)
+    : people = json['people'] as int,
+      pickupArrival = json['pickup_arrival_s'] as int,
+      departure = json['departure_s'] as int,
+      arrival = json['arrival_s'] as int,
+      inbound = (json['inbound'] as List)
+          .map((point) => geoPoint(point as List))
+          .toList(),
+      outbound = (json['outbound'] as List)
+          .map((point) => geoPoint(point as List))
+          .toList();
+
+  final int people;
+  final int pickupArrival;
+  final int departure;
+  final int arrival;
+  final List<LatLng> inbound;
+  final List<LatLng> outbound;
+}
+
+class EvacuationPlan {
+  EvacuationPlan(Json json)
+    : id = json['id'] as String,
+      pickup = EvacuationPlace(json['pickup'] as Json),
+      delivered = json['delivered'] as int,
+      lastArrival = json['last_arrival_s'] as int?,
+      margin = json['margin_s'] as int?,
+      unserved = (json['unserved'] as List).cast<Json>(),
+      trips = (json['trips'] as List)
+          .cast<Json>()
+          .map(EvacuationTrip.new)
+          .toList();
+
+  final String id;
+  final EvacuationPlace pickup;
+  final int delivered;
+  final int? lastArrival;
+  final int? margin;
+  final List<Json> unserved;
+  final List<EvacuationTrip> trips;
+}
+
+class MapEvacuation {
+  MapEvacuation(Json json)
+    : message = json['message'] as String?,
+      name = json['name'] as String?,
+      total = json['total'] as int?,
+      busSeats = json['bus_seats'] as int?,
+      refuge = json['refuge'] == null
+          ? null
+          : EvacuationPlace(json['refuge'] as Json),
+      refugeAvailable = json['refuge_available'] == true,
+      recommended = (json['recommended'] as List? ?? []).cast<String>(),
+      nearest = (json['nearest'] as List? ?? []).cast<String>(),
+      plans = (json['plans'] as List? ?? [])
+          .cast<Json>()
+          .map(EvacuationPlan.new)
+          .toList();
+
+  final String? message;
+  final String? name;
+  final int? total;
+  final int? busSeats;
+  final EvacuationPlace? refuge;
+  final bool refugeAvailable;
+  final List<String> recommended;
+  final List<String> nearest;
+  final List<EvacuationPlan> plans;
+
+  EvacuationPlan? get best =>
+      plans.where((plan) => recommended.contains(plan.id)).firstOrNull;
+}
+
 class SpreadAssessment {
   SpreadAssessment.fromJson(Json json)
     : site = SpreadSite.fromJson(json['site'] as Json),
@@ -101,6 +184,9 @@ class SpreadAssessment {
       validation = json['validation'] as String,
       geography = json['geography'] as Json?,
       comparison = json['comparison'] as Json?,
+      evacuation = json['evacuation'] == null
+          ? null
+          : MapEvacuation(json['evacuation'] as Json),
       water = ((json['water'] as Json?)?['features'] as List? ?? [])
           .map((feature) => SpreadArea(feature as Json))
           .toList();
@@ -117,6 +203,7 @@ class SpreadAssessment {
   final String validation;
   final Json? geography;
   final Json? comparison;
+  final MapEvacuation? evacuation;
   final List<SpreadArea> water;
 }
 

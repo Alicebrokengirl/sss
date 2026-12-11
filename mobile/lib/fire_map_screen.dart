@@ -62,6 +62,7 @@ class _FireMapScreenState extends State<FireMapScreen>
   SpreadSite? _pilot;
   LatLng? _seed;
   SpreadAssessment? _assessment;
+  EvacuationPlan? _evacuationPlan;
   String? _assessmentError;
   bool _assessing = false;
   bool _loadingSites = false;
@@ -349,6 +350,7 @@ class _FireMapScreenState extends State<FireMapScreen>
     _pilot = null;
     _seed = null;
     _assessment = null;
+    _evacuationPlan = null;
     _assessmentError = null;
     _assessing = false;
     _coverageSite = null;
@@ -357,7 +359,10 @@ class _FireMapScreenState extends State<FireMapScreen>
     _drawingFirebreak = false;
   }
 
-  Future<void> _choosePilot() async {
+  Future<void> _choosePilot({
+    bool forEvacuation = false,
+    FireObservation? observation,
+  }) async {
     final source = widget.spreadSource;
     if (source == null || _loadingSites) return;
     setState(() => _loadingSites = true);
@@ -365,8 +370,12 @@ class _FireMapScreenState extends State<FireMapScreen>
       final sites = await source.sites();
       if (!mounted) return;
       final country = sites.where((site) => site.onDemand).firstOrNull;
-      if (country != null) {
+      if (country != null && (!forEvacuation || observation != null)) {
         _activatePilot(country);
+        if (observation != null) {
+          _chooseSeed(observation.point);
+          await _assessSpread();
+        }
         return;
       }
       await showModalBottomSheet<void>(
@@ -377,17 +386,26 @@ class _FireMapScreenState extends State<FireMapScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Padding(
-                  padding: EdgeInsets.all(20),
+                Padding(
+                  padding: const EdgeInsets.all(20),
                   child: Text(
-                    'Пілотна оцінка поширення',
-                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+                    forEvacuation
+                        ? 'План евакуації'
+                        : 'Пілотна оцінка поширення',
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Text(
-                    'Оберіть місцевість із підготовленою географією. Осередок задається на карті; погода завантажується під час розрахунку.',
+                    forEvacuation
+                        ? 'Оберіть ділянку й задайте осередок на карті. '
+                              'Точки посадки та рейси розраховуються там, де є підготовлений граф.'
+                        : 'Оберіть місцевість із підготовленою географією. '
+                              'Осередок задається на карті; погода завантажується під час розрахунку.',
                   ),
                 ),
                 if (sites.isEmpty)
@@ -509,6 +527,8 @@ class _FireMapScreenState extends State<FireMapScreen>
     final fitCoverage = site.onDemand && _coverageSite == null;
     setState(() {
       _assessing = true;
+      _assessment = null;
+      _evacuationPlan = null;
       _assessmentError = null;
     });
     try {
@@ -521,6 +541,8 @@ class _FireMapScreenState extends State<FireMapScreen>
       if (!mounted || request != _assessmentRequest) return;
       setState(() {
         _assessment = result;
+        _evacuationPlan =
+            result.evacuation?.best ?? result.evacuation?.plans.firstOrNull;
         _coverageSite = result.site;
       });
       if (fitCoverage) {
@@ -559,6 +581,23 @@ class _FireMapScreenState extends State<FireMapScreen>
         ),
       );
     }
+  }
+
+  void _focusEvacuation(EvacuationPlan plan) {
+    final points = [
+      plan.pickup.point,
+      for (final trip in plan.trips) ...trip.inbound,
+      for (final trip in plan.trips) ...trip.outbound,
+    ];
+    if (points.length < 2) return;
+    if (_sheet.isAttached) _sheet.jumpTo(.26);
+    _map.fitCamera(
+      CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints(points),
+        padding: EdgeInsets.fromLTRB(36, 105, 80, _sheet.isAttached ? 250 : 75),
+        maxZoom: 16,
+      ),
+    );
   }
 
   void _toggleFirebreak() {
@@ -636,6 +675,14 @@ class _FireMapScreenState extends State<FireMapScreen>
                 : _choosePilot,
             tooltip: _pilot != null ? 'Закрити оцінку' : 'Оцінити поширення',
             icon: Icon(_pilot != null ? Icons.close : Icons.analytics_outlined),
+          ),
+        if (widget.spreadSource != null && _pilot == null)
+          IconButton(
+            onPressed: _loadingSites
+                ? null
+                : () => _choosePilot(forEvacuation: true),
+            tooltip: 'План евакуації',
+            icon: const Icon(Icons.route_outlined),
           ),
         IconButton(
           onPressed: _loading ? null : _refresh,
@@ -866,6 +913,7 @@ class _FireMapScreenState extends State<FireMapScreen>
                     coverage: _coverageSite,
                     firebreaks: _firebreaks,
                     draft: _breakDraft,
+                    evacuation: _assessment == null ? null : _evacuationPlan,
                   ),
                   MarkerLayer(
                     markers: [
@@ -1117,6 +1165,10 @@ class _FireMapScreenState extends State<FireMapScreen>
               }),
               onTarget: _focusTarget,
               openLink: _openLink,
+              evacuationPlan: _assessment == null ? null : _evacuationPlan,
+              onEvacuationPlan: (plan) =>
+                  setState(() => _evacuationPlan = plan),
+              onFocusEvacuation: _focusEvacuation,
               firebreaks: _firebreaks,
               drawingFirebreak: _drawingFirebreak,
               draftPoints: _breakDraft.length,
@@ -1257,6 +1309,12 @@ class _FireMapScreenState extends State<FireMapScreen>
                       ?.name ??
                   _selected!.sourceId,
               onClose: () => setState(() => _selected = null),
+              onPlanEvacuation: widget.spreadSource == null || _loadingSites
+                  ? null
+                  : () => _choosePilot(
+                      forEvacuation: true,
+                      observation: _selected,
+                    ),
               openSource: () => _openLink(
                 Uri.parse('https://firms.modaps.eosdis.nasa.gov/map/'),
               ),

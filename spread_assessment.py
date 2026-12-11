@@ -3,11 +3,13 @@
 import hashlib
 import json
 from copy import deepcopy
+from dataclasses import replace
 from datetime import datetime, timezone
 from math import cos, isfinite, radians
 from threading import BoundedSemaphore, Lock
 from urllib.parse import urlencode
 
+from evacuation_map import evacuation_graph, evacuation_plan
 from import_geography import SITES
 from monitoring import fetch_bytes, timestamp, utc_now
 from observations import project_point
@@ -45,7 +47,7 @@ class SpreadAssessmentService:
                     "bounds": [22, 44, 40.3, 52.5], "forest_polygons": None, "on_demand": True,
                     "geography_source": "OpenStreetMap · географія навколо вибраної точки",
                     "coverage": "Ділянка 3×3 км завантажується на запит; доступність і повноту даних показано окремо."}]
-        for site in ("natalyne",):
+        for site in SITES:
             village = self.config["sites"][site]["map"]
             west, north = unproject(site, 0, 0, village)
             east, south = unproject(site, village["width_m"], village["height_m"], village)
@@ -141,7 +143,8 @@ class SpreadAssessmentService:
             else:
                 frame = LocalFrame(SITES[site][2], SITES[site][3], village["width_m"], village["height_m"])
             weather = self._weather(site, now, [frame.latitude, frame.longitude] if site == "ukraine" else None)
-            conditions = deepcopy(next(case["fire"] for case in self.config["scenarios"] if case.get("site") == (site if site != "ukraine" else "natalyne") and "fire" in case))
+            conditions = deepcopy(next(case["fire"] for case in self.config["scenarios"]
+                                       if case["id"] == "natalyne-fire"))
             conditions.update(ignition_xy_m=[x, y], ignition_s=0, wind_toward_deg=weather["wind_toward_deg"])
             if weather["wind_speed_m_per_s"] <= .5:
                 conditions["wind_effect"] = 0
@@ -157,7 +160,11 @@ class SpreadAssessmentService:
             baseline_grid = simulate_fire(village, conditions, horizon) if strips else None
             if strips:
                 conditions["firebreaks"] = strips
-            grid = simulate_fire(village, conditions, horizon)
+            graph = evacuation_graph(self.config["sites"], site, frame, (x, y), conditions["buffer_m"])
+            grid = simulate_fire(village, conditions, horizon + (conditions["reserve_s"] if graph else 0))
+            evacuation = evacuation_plan(graph, frame, grid, horizon, conditions)
+            if graph:
+                grid = replace(grid, arrivals={cell: time for cell, time in grid.arrivals.items() if time <= horizon})
             bands = []
             for upper in range(1800, horizon + 1, 1800):
                 lower = upper - 1800
@@ -222,7 +229,7 @@ class SpreadAssessmentService:
             return {"status": "experimental_scenario", "site": site_info, "geography": geography,
                     "calculated_at": timestamp(now), "horizon_s": horizon,
                     "seed": {"latitude": latitude, "longitude": longitude, "source": "user_defined", "start_at": timestamp(now)},
-                    "weather": weather, "parameters": conditions, "targets": targets,
+                    "weather": weather, "parameters": conditions, "targets": targets, "evacuation": evacuation,
                     "bands": {"type": "FeatureCollection", "features": bands},
                     "forests": {"type": "FeatureCollection", "features": forests},
                     "water": {"type": "FeatureCollection", "features": water}, "firebreaks": declared_strips, "comparison": comparison,

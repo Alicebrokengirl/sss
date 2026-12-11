@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'map_evacuation_panel.dart';
 import 'monitoring_widgets.dart';
 import 'spread_data.dart';
 import 'spread_panel.dart';
@@ -11,6 +12,7 @@ List<Widget> spreadLayers({
   SpreadSite? coverage,
   List<Firebreak> firebreaks = const [],
   List<LatLng> draft = const [],
+  EvacuationPlan? evacuation,
 }) => [
   if (coverage != null)
     PolygonLayer(
@@ -100,4 +102,60 @@ List<Widget> spreadLayers({
           ),
       ],
     ),
+  if (evacuation != null && evacuation.trips.isNotEmpty) ...[
+    PolylineLayer(
+      polylines: [
+        for (final trip in evacuation.trips)
+          if (trip.outbound.length > 1)
+            Polyline(
+              points: trip.outbound,
+              strokeWidth: 6,
+              borderStrokeWidth: 2,
+              color: evacuationOutboundColor,
+              borderColor: Colors.white,
+            ),
+        for (final trip in evacuation.trips)
+          if (trip.inbound.length > 1)
+            Polyline(
+              points: trip.inbound,
+              strokeWidth: 2.5,
+              pattern: StrokePattern.dashed(segments: const [7, 5]),
+              color: evacuationInboundColor,
+              borderStrokeWidth: 1,
+              borderColor: Colors.white,
+            ),
+      ],
+    ),
+    MarkerLayer(
+      markers: [
+        Marker(
+          point: evacuation.pickup.point,
+          width: 40,
+          height: 40,
+          child: Tooltip(
+            message: 'Посадка: ${evacuation.pickup.name}',
+            child: const CircleAvatar(
+              backgroundColor: evacuationOutboundColor,
+              foregroundColor: Colors.white,
+              child: Icon(Icons.directions_bus),
+            ),
+          ),
+        ),
+        if (result?.evacuation?.refuge case final EvacuationPlace refuge)
+          Marker(
+            point: refuge.point,
+            width: 34,
+            height: 34,
+            child: Tooltip(
+              message: refuge.name,
+              child: const CircleAvatar(
+                backgroundColor: Color(0xff254947),
+                foregroundColor: Colors.white,
+                child: Icon(Icons.flag_outlined, size: 20),
+              ),
+            ),
+          ),
+      ],
+    ),
+  ],
 ];

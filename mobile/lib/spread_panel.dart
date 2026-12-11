@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'map_evacuation_panel.dart';
 import 'monitoring_widgets.dart';
 import 'spread_data.dart';
 import 'scenario_data.dart' show Json;
@@ -33,6 +34,9 @@ class SpreadPanel extends StatelessWidget {
     this.canAddFirebreak = false,
     this.onAddFirebreak,
     this.onRemoveFirebreak,
+    required this.evacuationPlan,
+    required this.onEvacuationPlan,
+    required this.onFocusEvacuation,
   });
   final SpreadSite site;
   final LatLng? seed;
@@ -51,6 +55,9 @@ class SpreadPanel extends StatelessWidget {
   final bool canAddFirebreak;
   final VoidCallback? onAddFirebreak;
   final ValueChanged<int>? onRemoveFirebreak;
+  final EvacuationPlan? evacuationPlan;
+  final ValueChanged<EvacuationPlan> onEvacuationPlan;
+  final ValueChanged<EvacuationPlan> onFocusEvacuation;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -164,6 +171,15 @@ class SpreadPanel extends StatelessWidget {
           ),
         if (result case final SpreadAssessment assessment) ...[
           const Divider(height: 30),
+          if (assessment.evacuation case final MapEvacuation evacuation) ...[
+            MapEvacuationPanel(
+              result: evacuation,
+              selected: evacuationPlan,
+              onSelect: onEvacuationPlan,
+              onFocus: onFocusEvacuation,
+            ),
+            const SizedBox(height: 16),
+          ],
           Text(
             'Розраховано ${localTime(assessment.calculatedAt)}',
             style: const TextStyle(fontWeight: FontWeight.w600),
