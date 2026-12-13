@@ -30,7 +30,7 @@ class SpreadAssessmentTests(unittest.TestCase):
             self.calls += 1
             return json.dumps(self.payload).encode()
 
-        self.service = SpreadAssessmentService(self.config, fetch=fetch, clock=lambda: self.now)
+        self.service = SpreadAssessmentService(self.config, fetch=fetch, clock=lambda: self.now, mode="research")
         self.request = {"site": "natalyne", "latitude": 49.346809, "longitude": 35.47588, "horizon_minutes": 90}
 
     def test_current_weather_and_real_geometry_remain_distinct_from_assumptions(self):

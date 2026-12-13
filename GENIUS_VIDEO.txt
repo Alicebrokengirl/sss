@@ -1,0 +1,43 @@
+THE LAST BUS: WILDFIRE MONITORING AND SIMULATION
+GitHub: https://github.com/Alicebrokengirl/sss
+YouTube: GENIUS Olympiad Coding – 2027: The Last Bus: Wildfire Monitoring and Simulation
+
+КАК СНИМАТЬ — НЕ ЧИТАТЬ ВСЛУХ
+Английские абзацы — речь. Строки в скобках — действия оператора.
+Рассказчик — участник проекта. Друг может снимать и монтировать.
+Уложитесь в 3 минуты вместе с титрами. Цель — 2:45–2:55.
+Запишите голос и экран отдельными дорожками. Скрыть уведомления, включить F11.
+В папке проекта: запустить «1 - Відкрити карту.bat», затем «3 - Завершити сценарій.bat».
+Для записи открыть http://127.0.0.1:8081/?lang=en на компьютере, где запущен сервер.
+Ссылку localhost НЕ отправлять жюри. Для заявки нужны GitHub и доступное видео YouTube.
+Если есть время, добавьте одну короткую правдивую фразу о личном вкладе участника.
+
+00:00–00:18  [Карта Украины, заголовок проекта. Никакого сценария пока нет.]
+
+Imagine a wildfire starts beyond a road that firefighters cannot reach. A village has one bus and three possible pickup points. Which stop gives people enough time to leave? That is the question behind The Last Bus.
+
+00:18–00:41  [Показать термоточку и время снимка. Вернуться к обзору Украины. Открыть Fire weather, выбрать город, нажать +12.]
+
+The map shows satellite detections from NASA FIRMS. A hotspot tells us where a satellite observed unusual heat. It does not give us the exact fire boundary. The weather layer uses temperature, humidity and wind to show how conditions for fire spread may change over the next twenty-four hours.
+
+00:41–01:06  [Вернуться к Observations. Запустить «2 - Запустити пожежу.bat». В той же вкладке нажать Show on map. Показать движение огня, кнопку облака и график площади.]
+
+Now we start a simulation in Maiaky, Ukraine. This is a test scenario. The software calculates when fire could reach each fifty-metre cell. Watch the red edge move. Yellow shows where the fire could spread in the next thirty minutes. The purple trail illustrates wind drift, not smoke concentration.
+
+01:06–01:28  [Прокрутить левую панель до Terrain range и времён угрозы. Если высоты недоступны, проверить интернет и Pillow перед записью.]
+
+How much does terrain matter? We run the same scenario twice, once on flat ground and once with elevation data. The graph shows how the land rises and falls. The slope adjustment is experimental. The model also flags roads that the fire could approach.
+
+01:28–01:58  [Под графиком площади нажать 30′ — время остановится. Прокрутить до Compare pickup points. Нажать Stop A, затем Stop B. Показать счётчик Arrived на нижней панели и итоговые числа справа от остановок.]
+
+Here is why the pickup point matters. Pause at thirty minutes. At stop A, eight people have reached the destination. Switch to stop B at the same moment. Twelve have arrived. By the end, the difference is twenty people versus all twenty-four. The bus capacity and the fire are identical. Only the pickup plan changed.
+
+01:58–02:20  [Открыть Validation → Spread. Показать Copernicus и полосы IoU. Затем ML · next day.]
+
+We checked an earlier spread model against satellite maps of the Chornobyl fire. It overestimated the affected area. In a separate experiment on Algerian data, a machine learning model missed important events. These tests explain why the software is for exploring scenarios, not issuing evacuation orders.
+
+02:20–02:49  [На экране GitHub: README, wildfire.py, mobile/lib/fire_playback.dart. Вернуться к карте и нажать Play.]
+
+Python calculates fire arrival times and compares bus routes. Flutter displays both on one timeline. We used OpenAI tools extensively to write and revise code, build the interface, debug the application and create tests. The goal is to help communities compare their options before a real emergency, when they still have time to ask: what if we choose a different stop?
+
+02:49–02:55  [Финальный кадр без озвучки: название, имена реальных участников и https://github.com/Alicebrokengirl/sss . Проверить длительность и обе ссылки без авторизации.]

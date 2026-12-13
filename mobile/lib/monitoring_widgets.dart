@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import 'design_system.dart';
 import 'monitoring_data.dart';
+import 'language.dart';
 
 abstract final class MonitorColors {
   static const ink = Color(0xff203541);
@@ -49,15 +50,17 @@ class FeedStatusBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final degraded =
         connectionLost || (feed?.degradedAt(DateTime.now()) ?? true);
-    final title = loading && feed == null
-        ? 'Отримуємо спостереження…'
+    final waitingForFirstFeed =
+        feed?.refreshing == true && feed?.fetchedAt == null;
+    final title = (loading && feed == null) || waitingForFirstFeed
+        ? context.tr('Отримуємо спостереження…', 'Loading observations…')
         : feed == null || feed!.status == 'unavailable'
-        ? 'Спостереження недоступні'
+        ? context.tr('Спостереження недоступні', 'Observations unavailable')
         : feed!.fromDeviceCache
-        ? 'Збережена копія на пристрої'
+        ? context.tr('Збережена копія на пристрої', 'Cached on device')
         : degraded
-        ? 'Дані оновлено не повністю'
-        : 'Спостереження отримано';
+        ? context.tr('Дані оновлено не повністю', 'Partial update')
+        : context.tr('Спостереження отримано', 'Observations received');
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -84,28 +87,46 @@ class FeedStatusBanner extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   feed?.fetchedAt == null
-                      ? 'Відсутність даних не означає відсутність загрози.'
-                      : 'Завантажено ${localTime(feed!.fetchedAt)} · час пристрою',
+                      ? context.tr(
+                          'Відсутність даних не означає відсутність загрози.',
+                          'Missing data does not rule out a fire.',
+                        )
+                      : context.tr(
+                          'Завантажено ${localTime(feed!.fetchedAt)} · час пристрою',
+                          'Retrieved ${localTime(feed!.fetchedAt)} · local time',
+                        ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (degraded && feed?.fetchedAt != null)
-                  const Text(
-                    'Частина даних може бути застарілою.',
-                    style: TextStyle(fontSize: 12),
+                  Text(
+                    context.tr(
+                      'Частина даних може бути застарілою.',
+                      'Some observations may be outdated.',
+                    ),
+                    style: const TextStyle(fontSize: 12),
                   ),
                 if (feed?.monitor != null)
                   Text(
                     connectionLost || feed!.fromDeviceCache
-                        ? 'Статус автомоніторингу зі збереженої копії'
+                        ? context.tr(
+                            'Статус автомоніторингу зі збереженої копії',
+                            'Cached monitoring status',
+                          )
                         : feed!.monitor!['running'] == true
-                        ? 'Автомоніторинг працює у фоні'
-                        : 'Автомоніторинг не запущено',
+                        ? context.tr(
+                            'Автомоніторинг працює у фоні',
+                            'Background monitoring active',
+                          )
+                        : context.tr(
+                            'Автомоніторинг не запущено',
+                            'Monitoring inactive',
+                          ),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
               ],
             ),
           ),
-          if (loading)
+          if (loading || waitingForFirstFeed)
             const Padding(
               padding: EdgeInsets.only(left: 8),
               child: SizedBox(
@@ -142,12 +163,12 @@ class ObservationRow extends StatelessWidget {
       ),
     ),
     title: Text(
-      'Термоточка · ${localTime(point.observedAt)}',
+      '${context.tr('Термоточка', 'Hotspot')} · ${localTime(point.observedAt)}',
       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
     ),
     subtitle: Text(
       '${point.point.latitude.toStringAsFixed(4)}, ${point.point.longitude.toStringAsFixed(4)}'
-      '${point.sourceStale ? ' · кеш джерела' : ''}',
+      '${point.sourceStale ? context.tr(' · кеш джерела', ' · cached') : ''}',
       style: const TextStyle(fontSize: 12),
     ),
     trailing: const Icon(Icons.chevron_right, size: 19),
@@ -179,42 +200,70 @@ class ObservationDetails extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'Супутникове спостереження',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                context.tr(
+                  'Супутникове спостереження',
+                  'Satellite observation',
+                ),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             IconButton(
               onPressed: onClose,
-              tooltip: 'Повернутися до списку',
+              tooltip: context.tr('Повернутися до списку', 'Back to list'),
               icon: const Icon(Icons.close),
             ),
           ],
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Центр пікселя з тепловою аномалією. Це не точна межа пожежі й не підтвердження її причини.',
+        Text(
+          context.tr(
+            'Центр пікселя з тепловою аномалією. Це не точна межа пожежі й не підтвердження її причини.',
+            'A thermal anomaly at the pixel centre does not establish a fire perimeter or cause.',
+          ),
         ),
         if (onPlanEvacuation != null)
           TextButton.icon(
             onPressed: onPlanEvacuation,
             icon: const Icon(Icons.route_outlined),
-            label: const Text('Оцінити евакуацію від термоточки'),
+            label: Text(
+              context.tr(
+                'Оцінити евакуацію від термоточки',
+                'Model spread and evacuation',
+              ),
+            ),
           ),
         const SizedBox(height: 16),
         for (final (label, value) in [
-          ('Джерело', sourceName),
-          ('Час знімка', '${localTime(point.observedAt)} · час пристрою'),
+          (context.tr('Джерело', 'Source'), sourceName),
+          (
+            context.tr('Час знімка', 'Acquired'),
+            '${localTime(point.observedAt)} · ${context.tr('час пристрою', 'local time')}',
+          ),
           ('UTC', point.observedAt.toIso8601String()),
           (
-            'Координати',
+            context.tr('Координати', 'Coordinates'),
             '${point.point.latitude.toStringAsFixed(5)}, ${point.point.longitude.toStringAsFixed(5)}',
           ),
-          ('Впевненість детекції', point.confidenceLabel),
-          ('Інструмент', point.instrument),
+          (
+            context.tr('Впевненість детекції', 'Detection confidence'),
+            context.tr(point.confidenceLabel, switch (point.confidence) {
+              'l' => 'Low',
+              'n' => 'Nominal',
+              'h' => 'High',
+              _ => point.confidence,
+            }),
+          ),
+          (context.tr('Інструмент', 'Instrument'), point.instrument),
           if (point.frp != null)
-            ('Теплове випромінювання', '${point.frp!.toStringAsFixed(1)} МВт'),
+            (
+              context.tr('Теплове випромінювання', 'Fire radiative power'),
+              '${point.frp!.toStringAsFixed(1)} ${context.tr('МВт', 'MW')}',
+            ),
         ]) ...[
           Text(label, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 3),
@@ -224,15 +273,18 @@ class ObservationDetails extends StatelessWidget {
           ),
           const SizedBox(height: 14),
         ],
-        const Text(
-          'Впевненість детекції та потужність випромінювання не є оцінкою небезпеки для людей.',
-          style: TextStyle(fontSize: 12, color: MonitorColors.muted),
+        Text(
+          context.tr(
+            'Впевненість детекції та потужність випромінювання не є оцінкою небезпеки для людей.',
+            'Detection confidence and radiative power do not measure risk to people.',
+          ),
+          style: const TextStyle(fontSize: 12, color: MonitorColors.muted),
         ),
         const SizedBox(height: 18),
         FilledButton.icon(
           onPressed: openSource,
           icon: const Icon(Icons.open_in_new, size: 17),
-          label: const Text('Відкрити NASA FIRMS'),
+          label: Text(context.tr('Відкрити NASA FIRMS', 'Open NASA FIRMS')),
         ),
       ],
     ),

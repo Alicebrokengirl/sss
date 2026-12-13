@@ -6,6 +6,7 @@ import 'map_evacuation_panel.dart';
 import 'monitoring_widgets.dart';
 import 'spread_data.dart';
 import 'spread_panel.dart';
+import 'language.dart';
 
 List<Widget> spreadLayers({
   SpreadAssessment? result,
@@ -13,6 +14,9 @@ List<Widget> spreadLayers({
   List<Firebreak> firebreaks = const [],
   List<LatLng> draft = const [],
   EvacuationPlan? evacuation,
+  bool training = false,
+  bool playback = false,
+  bool miniature = false,
 }) => [
   if (coverage != null)
     PolygonLayer(
@@ -50,20 +54,23 @@ List<Widget> spreadLayers({
           ),
       ],
     ),
-    PolygonLayer(
-      polygons: [
-        for (final patch in result.patches)
-          Polygon(
-            points: patch.points,
-            color: spreadColor(patch.until).withValues(alpha: .5),
-            borderStrokeWidth: 0,
-          ),
-      ],
-    ),
+    if (!playback)
+      PolygonLayer(
+        polygons: [
+          for (final patch in result.patches)
+            Polygon(
+              points: patch.points,
+              color: spreadColor(patch.until).withValues(alpha: .5),
+              borderStrokeWidth: 0,
+            ),
+        ],
+      ),
     PolylineLayer(
       polylines: [
         for (final target in result.targets.where(
-          (target) => target.kind != 'settlement_reference',
+          (target) =>
+              target.kind != 'settlement_reference' &&
+              (!playback || target.threat == null),
         ))
           Polyline(
             points: target.points,
@@ -109,8 +116,8 @@ List<Widget> spreadLayers({
           if (trip.outbound.length > 1)
             Polyline(
               points: trip.outbound,
-              strokeWidth: 6,
-              borderStrokeWidth: 2,
+              strokeWidth: miniature ? 3 : 6,
+              borderStrokeWidth: miniature ? 1 : 2,
               color: evacuationOutboundColor,
               borderColor: Colors.white,
             ),
@@ -130,28 +137,41 @@ List<Widget> spreadLayers({
       markers: [
         Marker(
           point: evacuation.pickup.point,
-          width: 40,
-          height: 40,
-          child: Tooltip(
-            message: 'Посадка: ${evacuation.pickup.name}',
-            child: const CircleAvatar(
-              backgroundColor: evacuationOutboundColor,
-              foregroundColor: Colors.white,
-              child: Icon(Icons.directions_bus),
+          width: miniature ? 16 : 40,
+          height: miniature ? 16 : 40,
+          child: Builder(
+            builder: (context) => Tooltip(
+              message:
+                  '${training ? context.tr('Сценарна посадка', 'Simulated pickup') : context.tr('Посадка', 'Pickup')}: ${context.place(evacuation.pickup.name)}',
+              child: CircleAvatar(
+                backgroundColor: evacuationOutboundColor,
+                foregroundColor: Colors.white,
+                child: Icon(
+                  playback ? Icons.pin_drop : Icons.directions_bus,
+                  size: miniature ? 11 : 22,
+                ),
+              ),
             ),
           ),
         ),
         if (result?.evacuation?.refuge case final EvacuationPlace refuge)
           Marker(
             point: refuge.point,
-            width: 34,
-            height: 34,
-            child: Tooltip(
-              message: refuge.name,
-              child: const CircleAvatar(
-                backgroundColor: Color(0xff254947),
-                foregroundColor: Colors.white,
-                child: Icon(Icons.flag_outlined, size: 20),
+            width: miniature ? 16 : 34,
+            height: miniature ? 16 : 34,
+            child: Builder(
+              builder: (context) => Tooltip(
+                message: training
+                    ? context.tr(
+                        'Сценарний пункт прийому: ${refuge.name}',
+                        'Simulated reception point: ${context.place(refuge.name)}',
+                      )
+                    : context.place(refuge.name),
+                child: CircleAvatar(
+                  backgroundColor: const Color(0xff254947),
+                  foregroundColor: Colors.white,
+                  child: Icon(Icons.flag_outlined, size: miniature ? 11 : 20),
+                ),
               ),
             ),
           ),

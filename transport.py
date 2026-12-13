@@ -3,16 +3,18 @@
 import json
 import re
 from datetime import timedelta
+from math import isfinite
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from monitoring import parse_time, timestamp, utc_now
+from monitoring import UkraineBoundary, parse_time, timestamp, utc_now
 
 
 MAX_BYTES = 512 * 1024
 MAX_TRIPS = 500
 TRIP_STATUSES = {"scheduled", "delayed", "departed", "cancelled"}
 TRIP_ID = re.compile(r"[a-zA-Z0-9._-]{1,80}")
+PILOT_SOURCE = "https://lastbus-pilot.invalid/evacuation"
 
 
 def public_source_url(value):
@@ -35,7 +37,7 @@ def text(record, key, limit=200):
     return value.strip()
 
 
-def trip_record(raw):
+def trip_record(raw, boundary):
     if not isinstance(raw, dict):
         raise ValueError("Рейс має бути об’єктом.")
     trip_id = text(raw, "id", 80)
@@ -53,18 +55,26 @@ def trip_record(raw):
     boarding = raw.get("boarding")
     if not isinstance(boarding, dict):
         raise ValueError("Не вказано пункт посадки.")
+    point = {"name": text(boarding, "name"), "address": text(boarding, "address")}
+    if "latitude" in boarding or "longitude" in boarding:
+        lat, lon = boarding.get("latitude"), boarding.get("longitude")
+        if (type(lat) not in (int, float) or type(lon) not in (int, float)
+                or not -90 <= lat <= 90 or not -180 <= lon <= 180
+                or not isfinite(lat) or not isfinite(lon) or not boundary.contains(lon, lat)):
+            raise ValueError("Потрібні координати пункту посадки в межах України.")
+        point.update(latitude=lat, longitude=lon)
     return {
         "id": trip_id,
         "locality": text(raw, "locality"),
         "destination": text(raw, "destination"),
-        "boarding": {"name": text(boarding, "name"), "address": text(boarding, "address")},
+        "boarding": point,
         "departure_at": timestamp(departure),
         "estimated_departure_at": timestamp(eta) if eta is not None else None,
         "status": status,
     }
 
 
-def validate_snapshot(raw, source_url):
+def validate_snapshot(raw, source_url, boundary):
     if not isinstance(raw, dict) or type(raw.get("schema_version")) is not int or raw["schema_version"] != 1:
         raise ValueError("Потрібен знімок зі schema_version: 1.")
     source = raw.get("source")
@@ -77,13 +87,22 @@ def validate_snapshot(raw, source_url):
     records = raw.get("trips")
     if not isinstance(records, list) or len(records) > MAX_TRIPS:
         raise ValueError("Потрібен масив до 500 рейсів.")
-    trips = [trip_record(raw_trip) for raw_trip in records]
+    trips = [trip_record(raw_trip, boundary) for raw_trip in records]
     if len({trip["id"] for trip in trips}) != len(trips):
         raise ValueError("Ідентифікатори рейсів мають бути унікальними.")
     trips.sort(key=lambda trip: (
         parse_time(trip["estimated_departure_at"] or trip["departure_at"]), trip["id"],
     ))
     return {"name": text(source, "name"), "url": source_url}, published, expires, trips
+
+
+def read_publication(path, source_url, boundary):
+    with Path(path).open("rb") as stream:
+        data = stream.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError("Знімок перевищує 512 КіБ.")
+    validated = validate_snapshot(json.loads(data.decode("utf-8-sig")), source_url, boundary)
+    return data, validated
 
 
 class TransportFeed:
@@ -94,12 +113,14 @@ class TransportFeed:
             raise ValueError("Вкажіть і файл рейсів, і перевірену адресу джерела.")
         self.path = Path(path) if path is not None else None
         self.source_url = public_source_url(source_url) if source_url is not None else None
+        self.boundary = UkraineBoundary() if self.path is not None else None
         self.clock = clock
 
     def snapshot(self):
         now = self.clock()
         result = {
             "status": "not_configured",
+            "is_demo": self.source_url == PILOT_SOURCE,
             "checked_at": timestamp(now),
             "source": None,
             "published_at": None,
@@ -109,13 +130,7 @@ class TransportFeed:
         if self.path is None:
             return result
         try:
-            with self.path.open("rb") as stream:
-                data = stream.read(MAX_BYTES + 1)
-            if len(data) > MAX_BYTES:
-                raise ValueError("Знімок перевищує 512 КіБ.")
-            source, published, expires, trips = validate_snapshot(
-                json.loads(data.decode("utf-8-sig")), self.source_url,
-            )
+            _, (source, published, expires, trips) = read_publication(self.path, self.source_url, self.boundary)
         except (OSError, ValueError, OverflowError, RecursionError):
             return result | {"status": "unavailable"}
         if published > now:

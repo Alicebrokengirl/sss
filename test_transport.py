@@ -8,7 +8,9 @@ from threading import Thread
 from urllib.request import urlopen
 
 from server import handler_for
-from transport import MAX_BYTES, TransportFeed
+from publish_transport import publish_publication
+from transport import MAX_BYTES, PILOT_SOURCE, TransportFeed
+from transport_pilot import publish
 
 
 SOURCE = "https://publisher.example/evacuation"
@@ -91,6 +93,49 @@ class TransportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             TransportFeed(self.path, "https://user:token@publisher.example/feed")
 
+    def test_pickup_coordinates_are_optional_but_partial_or_invalid_pairs_fail(self):
+        original = self.document["trips"][0]["boarding"].copy()
+        for coordinates in ({}, {"latitude": 46.418, "longitude": 30.278},
+                            {"latitude": 46.418}, {"latitude": True, "longitude": 30.278},
+                            {"latitude": 51.5, "longitude": -0.12},
+                            {"latitude": float("nan"), "longitude": 30.278}):
+            with self.subTest(coordinates=coordinates):
+                self.document["trips"][0]["boarding"] = original | coordinates
+                self.save()
+                snapshot = self.feed.snapshot()
+                if not coordinates or coordinates == {"latitude": 46.418, "longitude": 30.278}:
+                    self.assertEqual(snapshot["trips"][0]["boarding"], original | coordinates)
+                else:
+                    self.assertEqual((snapshot["status"], snapshot["trips"]), ("unavailable", []))
+
+    def test_pilot_publication_changes_live_over_http_and_stays_marked_demo(self):
+        feed = TransportFeed(self.path, PILOT_SOURCE, clock=lambda: self.now)
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(
+            {}, {"scenarios": []}, transport=feed,
+        )) as server:
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                def fetch(stage):
+                    publish(self.path, stage, clock=lambda: self.now)
+                    with urlopen(f"http://127.0.0.1:{server.server_port}/api/transport", timeout=5) as response:
+                        payload = json.load(response)
+                    self.assertTrue(payload["is_demo"])
+                    return payload
+
+                initial, moved, cancelled = [fetch(stage)["trips"][0]
+                                              for stage in ("initial", "moved", "cancelled")]
+                self.assertEqual({initial["id"], moved["id"], cancelled["id"]}, {"pilot-bus-1"})
+                self.assertNotEqual(initial["boarding"]["longitude"], moved["boarding"]["longitude"])
+                self.assertEqual(moved["status"], "delayed")
+                self.assertEqual(cancelled["status"], "cancelled")
+                expired = fetch("expired")
+                self.assertEqual((expired["status"], expired["trips"]), ("stale", []))
+                self.assertEqual(self.feed.snapshot()["status"], "unavailable")
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_api_publishes_snapshot_without_http_caching(self):
         self.save()
         with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(
@@ -105,3 +150,26 @@ class TransportTest(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join()
+
+    def test_operator_publication_rejects_outdated_edits_without_replacing_live_file(self):
+        incoming = self.path.with_name('incoming.json')
+        def submit(*, check_only=False):
+            incoming.write_text(json.dumps(self.document), encoding='utf-8')
+            return publish_publication(incoming, self.path, SOURCE, clock=lambda: self.now, check_only=check_only)
+
+        submit(check_only=True)
+        self.assertFalse(self.path.exists())
+        submit()
+        original = self.path.read_bytes()
+        submit()  # Retries are idempotent.
+        self.document['trips'][0]['boarding']['address'] = 'Пункт Б'
+        with self.assertRaises(ValueError):
+            submit()
+        self.assertEqual(self.path.read_bytes(), original)
+        self.document['published_at'] = '2026-12-11T09:30:00+02:00'
+        submit()
+        self.assertEqual(self.feed.snapshot()['trips'][0]['boarding']['address'], 'Пункт Б')
+        self.document['published_at'] = '2026-12-11T10:01:00+02:00'
+        with self.assertRaises(ValueError):
+            submit()
+        self.assertEqual(self.feed.snapshot()['published_at'], '2026-12-11T07:30:00Z')

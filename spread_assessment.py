@@ -35,19 +35,25 @@ def unproject(site, x, y, village):
 
 
 class SpreadAssessmentService:
-    def __init__(self, config, *, fetch=fetch_bytes, clock=utc_now, geography=None):
+    def __init__(self, config, *, fetch=fetch_bytes, clock=utc_now, geography=None, communities=None, mode="live", terrain=None):
         self.config, self.fetch, self.clock = config, fetch, clock
         self.weather_cache = {}
         self.weather_lock = Lock()
         self.slots = BoundedSemaphore(2)
         self.geography = geography or GeographyProvider(".local/geography", fetch=fetch, clock=clock)
+        self.communities, self.mode = communities, mode
+        self.terrain = terrain
 
     def sites(self):
         results = [{"id": "ukraine", "name": "Будь-де в Україні", "center": [31, 49],
                     "bounds": [22, 44, 40.3, 52.5], "forest_polygons": None, "on_demand": True,
                     "geography_source": "OpenStreetMap · географія навколо вибраної точки",
                     "coverage": "Ділянка 3×3 км завантажується на запит; доступність і повноту даних показано окремо."}]
-        for site in SITES:
+        if self.mode == "live":
+            return results
+        if self.mode == "training":
+            results = []
+        for site in (("maiaky",) if self.mode == "training" else SITES):
             village = self.config["sites"][site]["map"]
             west, north = unproject(site, 0, 0, village)
             east, south = unproject(site, village["width_m"], village["height_m"], village)
@@ -58,6 +64,10 @@ class SpreadAssessmentService:
         return results
 
     def _weather(self, site, now, coordinates=None):
+        if self.mode == "training":
+            return {"status": "training", "source": "Задані умови навчання", "valid_at": timestamp(now),
+                    "wind_speed_m_per_s": 3, "wind_toward_deg": 90,
+                    "temperature_c": 22, "relative_humidity_pct": 40}
         with self.weather_lock:
             cache_key = tuple(coordinates) if coordinates else site
             saved = self.weather_cache.get(cache_key)
@@ -157,14 +167,38 @@ class SpreadAssessmentService:
                 if ends[0] == ends[1]:
                     raise ValueError("Кінці смуги мають бути різними.")
                 strips.append({"ends_xy_m": ends, "width_m": strip["width_m"], "spread_factor": strip["spread_factor"]})
+            flat_village = village
+            relief = {'status': 'flat'}
+            if self.terrain:
+                village, relief = self.terrain(village, frame, conditions['cell_m'])
             baseline_grid = simulate_fire(village, conditions, horizon) if strips else None
             if strips:
                 conditions["firebreaks"] = strips
-            graph = evacuation_graph(self.config["sites"], site, frame, (x, y), conditions["buffer_m"])
+            if relief['status'] == 'available':
+                flat_grid = simulate_fire(flat_village, conditions, horizon)
+                relief['flat_ha'] = round(sum(
+                    min(flat_grid.cell_m, village['width_m'] - col * flat_grid.cell_m) *
+                    min(flat_grid.cell_m, village['height_m'] - row * flat_grid.cell_m)
+                    for col, row in flat_grid.arrivals) / 10000, 3)
+            reason = None
+            if self.mode != "live":
+                graph = evacuation_graph(self.config["sites"], site, frame, (x, y), conditions["buffer_m"])
+            elif self.communities is not None:
+                graph, reason = self.communities.select(frame, latitude, longitude, now, horizon, conditions["buffer_m"])
+            else:
+                graph, reason = None, "Дані громади для евакуації не підключено. Потрібні місця посадки, пункт прийому, групи, автобус і перевірені коридори."
             grid = simulate_fire(village, conditions, horizon + (conditions["reserve_s"] if graph else 0))
-            evacuation = evacuation_plan(graph, frame, grid, horizon, conditions)
+            evacuation = evacuation_plan(graph, frame, grid, horizon, conditions, reason)
             if graph:
                 grid = replace(grid, arrivals={cell: time for cell, time in grid.arrivals.items() if time <= horizon})
+            # Retain the simulated arrival times, independent of the 30-minute display bands.
+            cells = []
+            for (col, row), seconds in sorted(grid.arrivals.items(), key=lambda entry: entry[1]):
+                west, north = col * grid.cell_m, row * grid.cell_m
+                east = min(west + grid.cell_m, village['width_m'])
+                south = min(north + grid.cell_m, village['height_m'])
+                cells.append([round(seconds, 3), (east - west) * (south - north),
+                              *unproject(site, west, north, village), *unproject(site, east, south, village)])
             bands = []
             for upper in range(1800, horizon + 1, 1800):
                 lower = upper - 1800
@@ -226,20 +260,22 @@ class SpreadAssessmentService:
                 comparison = {"changes": changes, "note": "Виграш часу в моделі; коефіцієнт смуги заданий, не виміряний. Доступність місця смуги не підтверджена."}
             water = [{"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates":
                 [[unproject(site, a, b, village) for a, b in area["outer"]]]}} for area in village.get("water_areas", [])]
-            return {"status": "experimental_scenario", "site": site_info, "geography": geography,
-                    "calculated_at": timestamp(now), "horizon_s": horizon,
-                    "seed": {"latitude": latitude, "longitude": longitude, "source": "user_defined", "start_at": timestamp(now)},
+            return {"status": "experimental_scenario", "training": self.mode == "training", "site": site_info, "geography": geography,
+                    "calculated_at": timestamp(now), "horizon_s": horizon, "terrain": relief,
+                    "seed": {"latitude": latitude, "longitude": longitude, "source": "training_signal" if self.mode == "training" else "user_defined", "start_at": timestamp(now)},
                     "weather": weather, "parameters": conditions, "targets": targets, "evacuation": evacuation,
-                    "bands": {"type": "FeatureCollection", "features": bands},
+                    "arrival_cells": cells, "bands": {"type": "FeatureCollection", "features": bands},
                     "forests": {"type": "FeatureCollection", "features": forests},
                     "water": {"type": "FeatureCollection", "features": water}, "firebreaks": declared_strips, "comparison": comparison,
                     "reaches_map_boundary": any(col in (0, grid.columns - 1) or row in (0, grid.rows - 1) for col, row in grid.arrivals),
                     "assumptions": [
-                        "Місце осередку задано користувачем; початок поширення — момент розрахунку, не встановлений час займання.",
+                         ("Осередок отримано з навчального сигналу." if self.mode == "training" else
+                          "Місце осередку задано для сценарію; початок поширення — момент розрахунку, не встановлений час займання."),
                         "Осередок недоступний; гасіння не моделюється. Це припущення, не підтверджений статус території.",
-                        "Напрямок вітру взято з поточного модельного зрізу Open-Meteo та зафіксовано на весь горизонт.",
+                         ("Вітер задано для відтворюваності навчання." if self.mode == "training" else
+                          "Напрямок вітру взято з поточного модельного зрізу Open-Meteo та зафіксовано на весь горизонт."),
                         "Швидкості горіння й коефіцієнт вітру сценарні, не калібровані. Вологість повітря не підміняє вологість пального.",
-                        "Не враховано дим, рельєф, перенесення іскор та зміну вітру. Вода враховується за нанесеними полігонами й сіткою 50 м; вузькі перешкоди можуть не розрізнятися.",
+                         "Перенесення іскор та зміни вітру не враховані. Схема диму не визначає концентрації або видимості. Вузькі перешкоди можуть не розрізнятися на сітці 50 м.",
                         "Повнота картографування OSM не гарантована; відсутність полігона лісу не означає відсутність лісу. Опорна точка не є контуром усього населеного пункту.",
                         "Час загрози та резерв — результат моделі, а не фактичне перекриття дороги.",
                     ], "validation": "Ретроспективна перевірка EMSR435 показала значне переоцінювання площі простою моделлю. "

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:last_bus/spread_data.dart';
+import 'package:last_bus/environment_layers.dart';
 import 'package:latlong2/latlong.dart';
 
 Map<String, dynamic> spreadFixture() => {
@@ -68,6 +69,108 @@ Map<String, dynamic> spreadFixture() => {
 };
 
 void main() {
+  test('smoke traces follow the wind, rewind, and expire', () {
+    final data = SpreadAssessment.fromJson({
+      ...spreadFixture(),
+      'arrival_cells': [
+        [0, 2500, 35.475, 49.347, 35.476, 49.346],
+      ],
+    });
+    final origin = smokePuffs(data, 0).first.point;
+    final transported = smokePuffs(data, 60).last.point;
+    expect(transported.longitude, greaterThan(origin.longitude));
+    expect(const Distance()(origin, transported), closeTo(180, 2));
+    expect(smokePuffs(data, 1600), isEmpty);
+    expect(smokePuffs(data, 0).first.point, origin);
+  });
+  test('smoke sources exclude cells more than ten minutes old', () {
+    final data = SpreadAssessment.fromJson({
+      ...spreadFixture(),
+      'arrival_cells': [
+        [0, 2500, 35.475, 49.347, 35.476, 49.346],
+        [400, 2500, 35.480, 49.347, 35.481, 49.346],
+      ],
+    });
+    expect(
+      smokePuffs(data, 600).first.point.longitude,
+      closeTo(35.4805, .00001),
+    );
+  });
+  test('bus waits at pickup, follows road segments and counts people only on arrival', () {
+    final plan = EvacuationPlan({
+      'id': 'stop',
+      'pickup': {
+        'name': 'stop',
+        'coordinates': [31, 49],
+      },
+      'delivered': 8,
+      'unserved': [],
+      'trips': [
+        {
+          'people': 8,
+          'pickup_arrival_s': 100,
+          'departure_s': 150,
+          'arrival_s': 250,
+          'inbound': [],
+          'outbound': [],
+          'legs': [
+            {
+              'start': 0,
+              'end': 100,
+              'points': [
+                [30, 49],
+                [30.25, 49],
+                [31, 49],
+              ],
+            },
+            {
+              'start': 150,
+              'end': 250,
+              'points': [
+                [31, 49],
+                [31, 50],
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(plan.positionAt(50)!.longitude, closeTo(30.5, .001));
+    expect(plan.positionAt(135), const LatLng(49, 31));
+    expect(plan.positionAt(200), const LatLng(49.5, 31));
+    expect(plan.deliveredAt(249), 0);
+    expect(plan.deliveredAt(250), 8);
+    expect(plan.positionAt(300), const LatLng(50, 31));
+  });
+
+  test('training sites and run assessment use isolated endpoints', () async {
+    final api = SpreadApi(
+      Uri.parse('http://localhost:8081'),
+      client: MockClient((request) async {
+        if (request.method == 'GET') {
+          expect(request.url.path, '/api/training/sites');
+          return http.Response(
+            jsonEncode([spreadFixture()['site']]),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/training/assess');
+        expect(jsonDecode(request.body), {'run_id': 'run-1'});
+        return http.Response(
+          jsonEncode(spreadFixture()),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    final site = (await api.trainingSites()).single;
+    final result = await api.assessTraining(site, site.center, 90, 'run-1');
+    expect(result.site.id, site.id);
+    api.dispose();
+  });
+
   test(
     'API sends explicit coordinates and keeps experimental geography typed',
     () async {

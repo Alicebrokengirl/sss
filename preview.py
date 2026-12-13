@@ -13,6 +13,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 
+
 ROOT = Path(__file__).parent
 
 
@@ -24,8 +25,11 @@ def flutter_command():
     if os.environ.get("FLUTTER_ROOT"):
         candidates.append(Path(os.environ["FLUTTER_ROOT"]) / "bin" / ("flutter.bat" if os.name == "nt" else "flutter"))
     if os.environ.get("LOCALAPPDATA"):
+        candidates.append(Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode/flutter-studio/bin/flutter.bat")
+        candidates.append(Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode/flutter-sdk/bin/flutter.bat")
         candidates.append(Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode/flutter/bin/flutter.bat")
-    return next((str(candidate) for candidate in candidates if candidate.is_file()), None)
+    return next((str(candidate) for candidate in candidates
+                 if candidate.is_file() and (candidate.parent / "cache/dart-sdk/bin" / ("dart.exe" if os.name == "nt" else "dart")).is_file()), None)
 
 
 def main():
@@ -33,7 +37,21 @@ def main():
     parser.add_argument("--port", type=int, default=8081)
     parser.add_argument("--skip-build", action="store_true", help="відкрити вже зібрану версію")
     parser.add_argument("--no-open", action="store_true", help="не відкривати браузер автоматично")
+    parser.add_argument("--training", action="store_true", help="відкрити окрему навчальну карту")
+    parser.add_argument("--no-training-overlay", action="store_true", help="вимкнути навчальний шар основної карти")
+    parser.add_argument("--transport-feed", type=Path, help="файл публікації рейсів")
+    parser.add_argument("--transport-source-url", help="перевірена HTTPS-адреса публікації")
+    parser.add_argument("--community-dir", type=Path, help="каталог перевірених планів громад")
+    parser.add_argument("--community-source-url", help="узгоджене HTTPS-джерело планів")
     args = parser.parse_args()
+    if args.training and args.no_training_overlay:
+        parser.error("Окрема навчальна карта не поєднується з --no-training-overlay.")
+    if (args.transport_feed is None) != (args.transport_source_url is None):
+        parser.error("Вкажіть і --transport-feed, і --transport-source-url.")
+    if bool(args.community_dir) != bool(args.community_source_url):
+        parser.error("Вкажіть і --community-dir, і --community-source-url.")
+    if args.training and (args.transport_feed or args.community_dir):
+        parser.error("Навчальний сервер не приймає файлів робочих даних.")
     web = ROOT / "mobile/build/web"
     if not args.skip_build:
         flutter = flutter_command()
@@ -41,7 +59,7 @@ def main():
             parser.exit(1, "Flutter 3.47.9 не знайдено. Додайте його до PATH або задайте FLUTTER_ROOT.\n")
         try:
             subprocess.run([flutter, "pub", "get", "--enforce-lockfile"], cwd=ROOT / "mobile", check=True)
-            subprocess.run([flutter, "build", "web", "--release", "--no-pub", "--no-wasm-dry-run"], cwd=ROOT / "mobile", check=True)
+            subprocess.run([flutter, "build", "web", "--release", "--no-pub", "--no-wasm-dry-run", "--no-web-resources-cdn"], cwd=ROOT / "mobile", check=True)
         except subprocess.CalledProcessError as error:
             parser.exit(error.returncode, "Не вдалося зібрати карту.\n")
     if not (web / "index.html").is_file():
@@ -51,13 +69,26 @@ def main():
         with urlopen(url + "/api/health", timeout=1) as response:
             existing = json.load(response)
         if existing.get("service") == "last-bus-fire-monitor":
+            if (existing.get("training") != args.training or
+                    existing.get("training_overlay", False) != (not args.training and not args.no_training_overlay) or
+                    args.transport_feed or args.community_dir):
+                parser.exit(1, "Зупиніть попередній перегляд або виберіть інший --port.\n")
             print(f"Карта вже працює: {url}", flush=True)
             if not args.no_open:
                 webbrowser.open(url)
             return
     except (OSError, ValueError):
         pass
-    process = subprocess.Popen([sys.executable, str(ROOT / "server.py"), "--port", str(args.port), "--web-dir", str(web)])
+    command = [sys.executable, str(ROOT / "server.py"), "--port", str(args.port), "--web-dir", str(web)]
+    if args.training:
+        command.append("--training")
+    elif not args.no_training_overlay:
+        command.append("--training-overlay")
+    if args.transport_feed is not None:
+        command += ["--transport-feed", str(args.transport_feed), "--transport-source-url", args.transport_source_url]
+    if args.community_dir is not None:
+        command += ["--community-dir", str(args.community_dir), "--community-source-url", args.community_source_url]
+    process = subprocess.Popen(command)
     try:
         for _ in range(40):
             if process.poll() is not None:

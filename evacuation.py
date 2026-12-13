@@ -121,6 +121,45 @@ def road_routes(village, source, target):
     return list(paths(source, {source}))
 
 
+def timed_driver(village, hazard):
+    """Earliest feasible arrival on approved corridors with fixed travel times."""
+    edges = defaultdict(list)
+    for road in village["roads"]:
+        first, second = road["ends"]
+        if road.get("forward", True):
+            edges[first].append((second, road))
+        if road.get("backward", True):
+            edges[second].append((first, road))
+
+    def route(source, target, start_s, reservations):
+        if not hazard.at_node(source, start_s):
+            return None
+        frontier = [(start_s, source)]
+        best, previous = {source: start_s}, {}
+        while frontier:
+            time_s, node = heappop(frontier)
+            if time_s != best[node]:
+                continue
+            if node == target:
+                legs = []
+                while node != source:
+                    leg = previous[node]
+                    legs.append(leg)
+                    node = leg.start
+                return time_s, tuple(reversed(legs)), reservations
+            for neighbor, road in edges[node]:
+                arrival = time_s + road["bus_travel_s"]
+                if (arrival < best.get(neighbor, float("inf"))
+                        and hazard.before(arrival, hazard.roads.get(road["id"]))
+                        and hazard.at_node(neighbor, arrival)):
+                    best[neighbor] = arrival
+                    previous[neighbor] = RoadLeg(road["id"], node, neighbor, time_s, time_s, arrival)
+                    heappush(frontier, (arrival, neighbor))
+        return None
+
+    return route
+
+
 def traffic_arrivals(batches):
     arrivals = defaultdict(list)
     for batch in batches:
@@ -191,26 +230,40 @@ def trip_options(queue, seats, boarding_s, at_stop_s, stop, hazard):
 def schedules(village, stop, queue, hazard, traffic):
     bus = village["bus"]
     refuge = village["refuge"]
-    initial = road_routes(village, bus["garage"], stop)
-    returns = road_routes(village, refuge, stop)
-    outgoing = road_routes(village, stop, refuge)
+    if village.get("routing") == "earliest_arrival":
+        route = timed_driver(village, hazard)
+
+        def directions(source, target):
+            def run(time_s, reservations):
+                result = route(source, target, time_s, reservations)
+                if result is not None:
+                    yield result
+            return run
+    else:
+        def directions(source, target):
+            paths = road_routes(village, source, target)
+
+            def run(time_s, reservations):
+                for path in paths:
+                    result = drive(path, time_s, hazard, traffic, reservations)
+                    if result is not None:
+                        yield result
+            return run
+
+    initial = directions(bus["garage"], stop)
+    returns = directions(refuge, stop)
+    outgoing = directions(stop, refuge)
 
     def search(trips, remaining, start_s, roads, reservations):
         yield trips
         if not remaining or len(trips) >= bus["max_trips"]:
             return
-        for inbound_path in roads:
-            inbound = drive(inbound_path, start_s, hazard, traffic, reservations)
-            if inbound is None:
-                continue
+        for inbound in roads(start_s, reservations):
             at_stop_s, inbound_legs, after_inbound = inbound
             for count, departure_s, boarded, wait_s, district in trip_options(
                 remaining, bus["seats"], bus["boarding_s_per_person"], at_stop_s, stop, hazard
             ):
-                for outbound_path in outgoing:
-                    outbound = drive(outbound_path, departure_s, hazard, traffic, after_inbound)
-                    if outbound is None:
-                        continue
+                for outbound in outgoing(departure_s, after_inbound):
                     arrival_s, outbound_legs, after_outbound = outbound
                     trip = Trip(
                         boarded, start_s, at_stop_s, departure_s, arrival_s, wait_s, district,

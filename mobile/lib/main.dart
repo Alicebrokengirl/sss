@@ -2,12 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'design_system.dart';
 import 'fire_map_screen.dart';
 import 'monitoring_data.dart';
 import 'monitoring_widgets.dart';
-import 'research_app.dart';
-import 'scenario_data.dart' show BundledScenarios;
 import 'spread_data.dart';
 
 void main() {
@@ -22,7 +19,7 @@ void main() {
   );
 }
 
-class FireMapApp extends StatelessWidget {
+class FireMapApp extends StatefulWidget {
   const FireMapApp({
     super.key,
     required this.source,
@@ -34,26 +31,37 @@ class FireMapApp extends StatelessWidget {
   final SpreadSource? spreadSource;
 
   @override
+  State<FireMapApp> createState() => _FireMapAppState();
+}
+
+class _FireMapAppState extends State<FireMapApp> {
+  late bool english = Uri.base.queryParameters['lang'] == 'en';
+
+  @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'Пожежі України · Останній автобус',
-    locale: const Locale('uk'),
-    supportedLocales: const [Locale('uk')],
+    title: english
+        ? 'Wildfires in Ukraine · The Last Bus'
+        : 'Пожежі України · Останній автобус',
+    locale: Locale(english ? 'en' : 'uk'),
+    supportedLocales: const [Locale('uk'), Locale('en')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: buildMonitoringTheme(),
-    routes: {
-      evacuationRoute: (_) => Theme(
-        data: buildAppTheme(),
-        child: ResearchScreen(
-          source: BundledScenarios(),
-          loadCommunityTrips: source.transportBoard,
-        ),
+    onGenerateRoute: (settings) => settings.name == '/'
+        ? MaterialPageRoute<void>(settings: settings, builder: _mapScreen)
+        : null,
+    onGenerateInitialRoutes: (_) => [
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/'),
+        builder: _mapScreen,
       ),
-    },
-    home: FireMapScreen(
-      source: source,
-      mapTiles: mapTiles,
-      spreadSource: spreadSource,
-    ),
+    ],
+  );
+
+  Widget _mapScreen(BuildContext context) => FireMapScreen(
+    source: widget.source,
+    mapTiles: widget.mapTiles,
+    spreadSource: widget.spreadSource,
+    toggleLanguage: () => setState(() => english = !english),
   );
 }

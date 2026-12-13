@@ -89,9 +89,46 @@ class EvacuationPlace {
   final LatLng point;
 }
 
+class BusLeg {
+  BusLeg(Json data)
+    : start = data['start'] as int,
+      end = data['end'] as int,
+      points = (data['points'] as List).cast<List>().map(geoPoint).toList();
+  final int start;
+  final int end;
+  final List<LatLng> points;
+  static const distance = Distance(roundResult: false);
+  late final lengths = [
+    for (var i = 1; i < points.length; i++) distance(points[i - 1], points[i]),
+  ];
+  LatLng position(double second) {
+    if (second <= start) return points.first;
+    if (second >= end) return points.last;
+    var remaining =
+        lengths.fold<double>(0, (sum, d) => sum + d) *
+        (second - start) /
+        (end - start);
+    for (final (i, length) in lengths.indexed) {
+      if (length > 0 && remaining <= length) {
+        final a = points[i], b = points[i + 1];
+        return LatLng(
+          a.latitude + (b.latitude - a.latitude) * remaining / length,
+          a.longitude + (b.longitude - a.longitude) * remaining / length,
+        );
+      }
+      remaining -= length;
+    }
+    return points.last;
+  }
+}
+
 class EvacuationTrip {
   EvacuationTrip(Json json)
     : people = json['people'] as int,
+      legs = (json['legs'] as List? ?? [])
+          .cast<Json>()
+          .map(BusLeg.new)
+          .toList(),
       pickupArrival = json['pickup_arrival_s'] as int,
       departure = json['departure_s'] as int,
       arrival = json['arrival_s'] as int,
@@ -103,6 +140,7 @@ class EvacuationTrip {
           .toList();
 
   final int people;
+  final List<BusLeg> legs;
   final int pickupArrival;
   final int departure;
   final int arrival;
@@ -130,12 +168,27 @@ class EvacuationPlan {
   final int? margin;
   final List<Json> unserved;
   final List<EvacuationTrip> trips;
+  int deliveredAt(num seconds) => trips
+      .where((trip) => trip.arrival <= seconds)
+      .fold(0, (sum, trip) => sum + trip.people);
+  LatLng? positionAt(double seconds) {
+    LatLng? last;
+    for (final leg in trips.expand((trip) => trip.legs)) {
+      if (leg.points.isEmpty) continue;
+      if (seconds < leg.start) return last ?? leg.points.first;
+      if (seconds <= leg.end) return leg.position(seconds);
+      last = leg.points.last;
+    }
+    return last;
+  }
 }
 
 class MapEvacuation {
   MapEvacuation(Json json)
     : message = json['message'] as String?,
       name = json['name'] as String?,
+      sourceUrl = json['source_url'] as String?,
+      sourceCheckedAt = json['source_checked_at'] as String?,
       total = json['total'] as int?,
       busSeats = json['bus_seats'] as int?,
       refuge = json['refuge'] == null
@@ -151,6 +204,8 @@ class MapEvacuation {
 
   final String? message;
   final String? name;
+  final String? sourceUrl;
+  final String? sourceCheckedAt;
   final int? total;
   final int? busSeats;
   final EvacuationPlace? refuge;
@@ -163,9 +218,34 @@ class MapEvacuation {
       plans.where((plan) => recommended.contains(plan.id)).firstOrNull;
 }
 
+class ArrivalCell {
+  ArrivalCell(List values)
+    : seconds = (values[0] as num).toDouble(),
+      squareMeters = (values[1] as num).toDouble(),
+      corners = [
+        for (final (x, y) in [(2, 3), (4, 3), (4, 5), (2, 5)])
+          LatLng((values[y] as num).toDouble(), (values[x] as num).toDouble()),
+      ];
+  final double seconds;
+  final double squareMeters;
+  final List<LatLng> corners;
+}
+
 class SpreadAssessment {
   SpreadAssessment.fromJson(Json json)
-    : site = SpreadSite.fromJson(json['site'] as Json),
+    : training = json['training'] == true,
+      terrain = json['terrain'] as Json?,
+      origin = json['seed'] == null
+          ? null
+          : LatLng(
+              (json['seed']['latitude'] as num).toDouble(),
+              (json['seed']['longitude'] as num).toDouble(),
+            ),
+      cells = (json['arrival_cells'] as List? ?? [])
+          .cast<List>()
+          .map(ArrivalCell.new)
+          .toList(),
+      site = SpreadSite.fromJson(json['site'] as Json),
       calculatedAt = DateTime.parse(json['calculated_at'] as String),
       horizon = json['horizon_s'] as int,
       weather = json['weather'] as Json,
@@ -191,6 +271,15 @@ class SpreadAssessment {
           .map((feature) => SpreadArea(feature as Json))
           .toList();
   final SpreadSite site;
+  final bool training;
+  final Json? terrain;
+  final LatLng? origin;
+  final List<ArrivalCell> cells;
+  double hectaresAt(num seconds) =>
+      cells
+          .takeWhile((cell) => cell.seconds <= seconds)
+          .fold<double>(0, (sum, cell) => sum + cell.squareMeters) /
+      10000;
   final DateTime calculatedAt;
   final int horizon;
   final Json weather;
@@ -247,12 +336,19 @@ class AssessmentFailure implements Exception {
 
 abstract class SpreadSource {
   Future<List<SpreadSite>> sites();
+  Future<List<SpreadSite>> trainingSites() => sites();
   Future<SpreadAssessment> assess(
     SpreadSite site,
     LatLng seed,
     int minutes, {
     List<Firebreak> firebreaks = const [],
   });
+  Future<SpreadAssessment> assessTraining(
+    SpreadSite site,
+    LatLng seed,
+    int minutes,
+    String runId,
+  ) => assess(site, seed, minutes);
   void dispose() {}
 }
 
@@ -288,6 +384,39 @@ class SpreadApi extends SpreadSource {
   Future<List<SpreadSite>> sites() async => (_decode(
     await _client.get(_url('sites')).timeout(const Duration(seconds: 15)),
   ) as List).map((site) => SpreadSite.fromJson(site as Json)).toList();
+  @override
+  Future<List<SpreadSite>> trainingSites() async => (_decode(
+    await _client
+        .get(_trainingUrl('sites'))
+        .timeout(const Duration(seconds: 15)),
+  ) as List).map((site) => SpreadSite.fromJson(site as Json)).toList();
+  Uri _trainingUrl(String path) => base.replace(
+    pathSegments: [
+      ...base.pathSegments.where((part) => part.isNotEmpty),
+      'api',
+      'training',
+      path,
+    ],
+    query: '',
+    fragment: '',
+  );
+  @override
+  Future<SpreadAssessment> assessTraining(
+    SpreadSite site,
+    LatLng seed,
+    int minutes,
+    String runId,
+  ) async => SpreadAssessment.fromJson(
+    _decode(
+      await _client
+          .post(
+            _trainingUrl('assess'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'run_id': runId}),
+          )
+          .timeout(const Duration(seconds: 75)),
+    ) as Json,
+  );
   @override
   Future<SpreadAssessment> assess(
     SpreadSite site,

@@ -7,13 +7,20 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'transport_data.dart';
+import 'transport_screen.dart';
+import 'transport_summary.dart';
+import 'transport_updates.dart';
+
 import 'monitoring_data.dart';
 import 'monitoring_widgets.dart';
-import 'research_app.dart' show evacuationRoute;
 import 'scenario_data.dart' show Json, loadJsonAsset;
 import 'spread_data.dart';
 import 'spread_panel.dart';
 import 'spread_layers.dart';
+import 'fire_playback.dart';
+import 'fire_weather.dart';
+import 'language.dart';
 import 'monitoring_reports.dart';
 
 class FireMapScreen extends StatefulWidget {
@@ -22,7 +29,9 @@ class FireMapScreen extends StatefulWidget {
     required this.source,
     this.mapTiles = true,
     this.spreadSource,
+    this.toggleLanguage,
   });
+  final VoidCallback? toggleLanguage;
   final MonitoringSource source;
   final bool mapTiles;
   final SpreadSource? spreadSource;
@@ -34,10 +43,84 @@ class FireMapScreen extends StatefulWidget {
 class _FireMapScreenState extends State<FireMapScreen>
     with WidgetsBindingObserver {
   final _map = MapController();
+  final _weatherScroll = ScrollController();
+  WeatherForecast? _forecast;
+  bool _weatherOpen = false;
+  bool _weatherFailed = false;
+  double? _priorSheetSize;
+  int _weatherRequest = 0;
+  Timer? _weatherRefresh;
+
+  void _closeWeather() {
+    _weatherRefresh?.cancel();
+    ++_weatherRequest;
+    if (_sheet.isAttached && _priorSheetSize != null) {
+      _sheet.jumpTo(_priorSheetSize!);
+    }
+    _priorSheetSize = null;
+    setState(() => _weatherOpen = false);
+  }
+
+  Future<void> _loadWeather() async {
+    if (!_weatherOpen && _sheet.isAttached) {
+      _priorSheetSize = _sheet.size;
+      _sheet.jumpTo(.26);
+    }
+    final request = ++_weatherRequest;
+    final selected = _forecast?.selected.name;
+    final previousTime = _forecast?.times[_forecast!.hour];
+    _weatherRefresh?.cancel();
+    setState(() {
+      _weatherOpen = true;
+      _weatherFailed = false;
+      _forecast = null;
+    });
+    try {
+      final forecast = WeatherForecast(await widget.source.fireWeather());
+      if (!mounted || request != _weatherRequest) return;
+      forecast.selected =
+          forecast.points.where((p) => p.name == selected).firstOrNull ??
+          forecast.selected;
+      if (previousTime != null) {
+        forecast.hour = math.max(0, forecast.times.indexOf(previousTime));
+      }
+      setState(() => _forecast = forecast);
+      final delay = forecast.times[1].difference(DateTime.now());
+      if (delay.isNegative) throw StateError('Expired weather');
+      _weatherRefresh = Timer(delay + const Duration(seconds: 2), _loadWeather);
+    } catch (_) {
+      if (mounted && request == _weatherRequest) {
+        setState(() {
+          _forecast = null;
+          _weatherFailed = true;
+        });
+      }
+    }
+  }
+
+  void _selectWeather(WeatherPoint point) {
+    setState(() => _forecast!.selected = point);
+    final scroll = _sheet.isAttached ? null : _weatherScroll;
+    if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
+    if (_sheet.isAttached) {
+      _sheet.jumpTo(.55);
+      _weatherSheetScroll?.jumpTo(0);
+      _map.move(
+        point.location,
+        _map.camera.zoom,
+        offset: Offset(0, -_map.camera.nonRotatedSize.height * .26),
+      );
+    } else if (!_map.camera.visibleBounds.contains(point.location)) {
+      _map.move(point.location, _map.camera.zoom);
+    }
+  }
+
+  ScrollController? _weatherSheetScroll;
   final _sheet = DraggableScrollableController();
   final _query = TextEditingController();
   final _searchFocus = FocusNode();
   late final Future<List<Polygon>> _boundaries;
+  late final TransportUpdates _transport;
   FeedSnapshot? _feed;
   List<PlaceResult>? _places;
   FireObservation? _selected;
@@ -45,6 +128,50 @@ class _FireMapScreenState extends State<FireMapScreen>
   LatLng? _location;
   Timer? _debounce;
   Timer? _poll;
+  Timer? _feedRetry;
+  Timer? _trainingPoll;
+  bool _training = false;
+  bool _trainingEnabled = true;
+  bool _checkingTraining = false;
+  String? _trainingRun;
+  DateTime? _trainingObserved;
+  String? _trainingError;
+  final _overlayUpdates = ValueNotifier<int>(0);
+  Json? _overlayEvent;
+  LatLng? _overlaySeed;
+  SpreadAssessment? _overlayAssessment;
+  EvacuationPlan? _overlayPlan;
+  String? _overlayError;
+  String? get _translatedOverlayError => _overlayError == null
+      ? null
+      : context.tr(
+          _overlayError!,
+          _overlayError == 'Навчальний канал недоступний.'
+              ? 'Simulation channel unavailable.'
+              : 'Unable to calculate the simulation.',
+        );
+  bool _overlayAssessing = false;
+  int _overlayRequest = 0;
+  final _player = FirePlayback();
+  bool get _playingScenario => _overlayAssessment?.cells.isNotEmpty == true;
+  bool _manualPlayback = false;
+
+  void _toggleManualPlayback() {
+    if (_overlayEvent != null || _assessment == null) return;
+    setState(() => _manualPlayback = !_manualPlayback);
+    _player.reset(
+      _manualPlayback ? _assessment!.horizon : 0,
+      autoplay: _manualPlayback && !MediaQuery.disableAnimationsOf(context),
+    );
+    if (_manualPlayback && _sheet.isAttached) _sheet.jumpTo(.24);
+  }
+
+  void _clearAssessment() {
+    if (_manualPlayback) _player.reset(0);
+    _manualPlayback = false;
+    _assessment = null;
+  }
+
   int _request = 0;
   int _hours = 24;
   int _tileGeneration = 0;
@@ -56,6 +183,7 @@ class _FireMapScreenState extends State<FireMapScreen>
   bool _hideLow = false;
   bool _showObservations = true;
   bool _showBoundaries = true;
+  bool _showPickups = true;
   bool _tileError = false;
   bool _connectionLost = false;
   String? _error;
@@ -79,8 +207,510 @@ class _FireMapScreenState extends State<FireMapScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _boundaries = _loadBoundaries();
-    _refresh();
-    _startPolling();
+    _transport = TransportUpdates(widget.source.transportBoard);
+    unawaited(_initializeMode());
+  }
+
+  Future<void> _initializeMode() async {
+    Json? state;
+    try {
+      state = await widget.source.trainingState();
+    } catch (_) {
+      // The production feed has its own unavailable state.
+    }
+    if (!mounted) return;
+    _trainingEnabled = state?['enabled'] != false;
+    setState(
+      () =>
+          _training = state?['enabled'] == true && state?['mode'] != 'overlay',
+    );
+    if (!_training) {
+      _transport.setActive(true);
+      _startPolling();
+      unawaited(_refresh());
+    }
+    if (_trainingEnabled) {
+      _startTrainingPolling();
+      await _checkTraining(state);
+    }
+  }
+
+  void _startTrainingPolling() {
+    _trainingPoll?.cancel();
+    _trainingPoll = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _checkTraining(),
+    );
+  }
+
+  Future<void> _checkTraining([Json? initial]) async {
+    if (_checkingTraining) return;
+    _checkingTraining = true;
+    try {
+      final state = initial ?? await widget.source.trainingState();
+      if (!mounted) return;
+      if (!_training) {
+        _updateTrainingOverlay(state);
+        return;
+      }
+      if (state['enabled'] != true || state['status'] == 'unavailable') {
+        throw StateError('Training signal unavailable');
+      }
+      if (_trainingError != null) setState(() => _trainingError = null);
+      final event = state['event'] as Json?;
+      if (event == null) {
+        if (_trainingRun != null) {
+          setState(() {
+            _trainingRun = null;
+            _trainingObserved = null;
+            _cancelSpreadState();
+          });
+        }
+        return;
+      }
+      final id = event['id'] as String;
+      if (_trainingRun == id) return;
+      final sites = await widget.spreadSource?.trainingSites();
+      if (!mounted) return;
+      final site = sites?.where((item) => item.id == event['site']).firstOrNull;
+      if (site == null) throw StateError('Training site unavailable');
+      final seed = LatLng(
+        (event['latitude'] as num).toDouble(),
+        (event['longitude'] as num).toDouble(),
+      );
+      _activatePilot(site);
+      _chooseSeed(seed);
+      setState(() {
+        _trainingRun = id;
+        _trainingObserved = DateTime.parse(event['observed_at'] as String);
+        _horizonMinutes = event['horizon_minutes'] as int;
+      });
+      unawaited(_assessSpread());
+    } catch (_) {
+      if (mounted && !_training) {
+        if (_overlayEvent != null && _overlayError == null) {
+          setState(() => _overlayError = 'Навчальний канал недоступний.');
+          _overlayUpdates.value++;
+        }
+        return;
+      }
+      if (mounted && _training && _trainingError == null) {
+        setState(() {
+          _trainingError =
+              'Навчальний канал недоступний. Очікуємо повторного підключення.';
+        });
+      }
+    } finally {
+      _checkingTraining = false;
+    }
+  }
+
+  void _updateTrainingOverlay(Json state) {
+    if (state['enabled'] != true || state['status'] == 'unavailable') {
+      if (_overlayEvent != null && _overlayError == null) {
+        setState(() => _overlayError = 'Навчальний канал недоступний.');
+        _overlayUpdates.value++;
+      }
+      return;
+    }
+    final event = state['event'] as Json?;
+    if (event == null) {
+      if (_overlayEvent != null) {
+        ++_overlayRequest;
+        _player.reset(0);
+        setState(() {
+          _overlayEvent = null;
+          _overlaySeed = null;
+          _overlayAssessment = null;
+          _overlayPlan = null;
+          _overlayError = null;
+          _overlayAssessing = false;
+        });
+        _overlayUpdates.value++;
+      }
+      return;
+    }
+    if (event['id'] == _overlayEvent?['id']) {
+      if (_overlayError == 'Навчальний канал недоступний.') {
+        setState(() => _overlayError = null);
+        _overlayUpdates.value++;
+      }
+      return;
+    }
+    final seed = LatLng(
+      (event['latitude'] as num).toDouble(),
+      (event['longitude'] as num).toDouble(),
+    );
+    final request = ++_overlayRequest;
+    if (_weatherOpen) _closeWeather();
+    _manualPlayback = false;
+    _player.reset(0);
+    setState(() {
+      _overlayEvent = event;
+      _overlaySeed = seed;
+      _overlayAssessment = null;
+      _overlayPlan = null;
+      _overlayError = null;
+      _overlayAssessing = true;
+    });
+    _overlayUpdates.value++;
+    unawaited(_assessTrainingOverlay(event, seed, request));
+  }
+
+  Future<void> _assessTrainingOverlay(
+    Json event,
+    LatLng seed,
+    int request,
+  ) async {
+    try {
+      final source = widget.spreadSource;
+      if (source == null) throw StateError('Training assessment unavailable');
+      final sites = await source.trainingSites();
+      if (!mounted || request != _overlayRequest) return;
+      final site = sites.where((item) => item.id == event['site']).firstOrNull;
+      if (site == null) throw StateError('Training site unavailable');
+      final result = await source.assessTraining(
+        site,
+        seed,
+        event['horizon_minutes'] as int,
+        event['id'] as String,
+      );
+      if (!mounted || request != _overlayRequest) return;
+      _player.reset(
+        result.horizon,
+        autoplay:
+            result.cells.isNotEmpty && !MediaQuery.disableAnimationsOf(context),
+      );
+      setState(() {
+        _overlayAssessment = result;
+        _overlayPlan = result.evacuation?.best;
+        _overlayError = null;
+        _overlayAssessing = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _overlayRequest) return;
+      setState(() {
+        _overlayError = 'Не вдалося розрахувати навчальну пожежу.';
+        _overlayAssessing = false;
+      });
+    }
+    _overlayUpdates.value++;
+  }
+
+  void _showTrainingOverlayDetails() {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (_) => ValueListenableBuilder<int>(
+        valueListenable: _overlayUpdates,
+        builder: (context, _, _) {
+          final event = _overlayEvent;
+          final result = _overlayAssessment;
+          final evacuation = result?.evacuation;
+          final plan = _overlayPlan;
+          return SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    event == null
+                        ? context.tr(
+                            'Сценарну пожежу завершено',
+                            'Simulation ended',
+                          )
+                        : context.tr(
+                            'Сценарна пожежа · Маяки',
+                            'Fire simulation · Maiaky',
+                          ),
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    context.tr(
+                      'Осередок задано командою. Це не супутникове спостереження NASA FIRMS чи підтверджене попередження.',
+                      'Simulated ignition. This is not a NASA FIRMS detection or confirmed alert.',
+                    ),
+                  ),
+                  if (event != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '${context.tr('Осередок', 'Origin')}: ${_overlaySeed!.latitude.toStringAsFixed(5)}, ${_overlaySeed!.longitude.toStringAsFixed(5)}',
+                    ),
+                    if (_overlayAssessing) ...[
+                      const SizedBox(height: 12),
+                      const LinearProgressIndicator(),
+                      Text(
+                        context.tr(
+                          'Розраховуємо поширення та евакуацію…',
+                          'Calculating spread and evacuation…',
+                        ),
+                      ),
+                    ],
+                    if (_overlayError != null) ...[
+                      const SizedBox(height: 12),
+                      Text(_translatedOverlayError!),
+                      if (!_overlayAssessing)
+                        TextButton(
+                          onPressed: () {
+                            final request = ++_overlayRequest;
+                            setState(() {
+                              _overlayError = null;
+                              _overlayAssessing = true;
+                            });
+                            _overlayUpdates.value++;
+                            unawaited(
+                              _assessTrainingOverlay(
+                                event,
+                                _overlaySeed!,
+                                request,
+                              ),
+                            );
+                          },
+                          child: Text(
+                            context.tr(
+                              'Повторити розрахунок',
+                              'Retry calculation',
+                            ),
+                          ),
+                        ),
+                    ],
+                    if (result != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        context.tr(
+                          'Горизонт: ${result.horizon ~/ 60} хв · крок сітки: ${result.parameters['cell_m']} м',
+                          'Horizon: ${result.horizon ~/ 60} min · grid: ${result.parameters['cell_m']} m',
+                        ),
+                      ),
+                      Text(
+                        context.tr(
+                          'Площа — сума клітинок, яких досяг вогонь. Час загрози не підтверджує безпечність дороги. Рейси умовні.',
+                          'Area includes all cells reached. Modelled arrival times cannot establish road safety. All trips are simulated.',
+                        ),
+                      ),
+                      if (evacuation != null)
+                        Text(
+                          plan == null
+                              ? (evacuation.message ??
+                                    'Рейсів за цією моделлю немає.')
+                              : context.tr(
+                                  'Автобусна евакуація за моделлю: ${plan.delivered} із ${evacuation.total ?? 0} осіб.',
+                                  'Simulated evacuation: ${plan.delivered} of ${evacuation.total} people.',
+                                ),
+                        ),
+                    ],
+                  ],
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(context.tr('Закрити', 'Close')),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _focusTrainingOverlay() {
+    final result = _overlayAssessment;
+    if (result == null) return;
+    final compact = MediaQuery.sizeOf(context).width < 950;
+    if (compact && _sheet.isAttached) _sheet.jumpTo(.22);
+    _map.fitCamera(
+      CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints(result.site.frame),
+        padding: EdgeInsets.fromLTRB(
+          36,
+          compact ? 110 : 55,
+          72,
+          compact ? MediaQuery.sizeOf(context).height * .22 + 122 : 135,
+        ),
+        maxZoom: 16,
+      ),
+    );
+  }
+
+  Widget _trainingOverlayCard() {
+    final result = _overlayAssessment;
+    if (result != null && result.cells.isNotEmpty) {
+      return FireStudio(
+        key: const ValueKey('training-fire-summary'),
+        data: result,
+        player: _player,
+        seed: _overlaySeed!,
+        focus: _focusTrainingOverlay,
+        plan: _overlayPlan,
+        select: (option) {
+          if (_player.playing) _player.toggle();
+          setState(() => _overlayPlan = option);
+          _overlayUpdates.value++;
+        },
+        details: _showTrainingOverlayDetails,
+        tiles: widget.mapTiles,
+        error: _translatedOverlayError,
+      );
+    }
+    final evacuation = result?.evacuation;
+    final plan = evacuation?.best ?? evacuation?.plans.firstOrNull;
+    return Card(
+      key: const ValueKey('training-fire-summary'),
+      color: const Color(0xfffff5e8),
+      elevation: 5,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.tr(
+                'Пожежа в Маяках · сценарій',
+                'Maiaky · fire simulation',
+              ),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              context.tr(
+                'Осередок задано командою, не супутником.',
+                'Simulated ignition · separate from satellite detections.',
+              ),
+              style: const TextStyle(fontSize: 11),
+            ),
+            if (_overlayAssessing) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+              Text(
+                context.tr(
+                  'Розраховуємо поширення й автобус…',
+                  'Calculating spread and bus routes…',
+                ),
+              ),
+            ],
+            if (_overlayError != null) ...[
+              const SizedBox(height: 8),
+              Text(_translatedOverlayError!),
+            ],
+            if (result != null) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  height: 136,
+                  child: IgnorePointer(
+                    child: FlutterMap(
+                      options: MapOptions(
+                        initialCameraFit: CameraFit.bounds(
+                          bounds: LatLngBounds.fromPoints(result.site.frame),
+                          padding: const EdgeInsets.all(12),
+                        ),
+                        interactionOptions: const InteractionOptions(
+                          flags: InteractiveFlag.none,
+                        ),
+                      ),
+                      children: [
+                        if (widget.mapTiles)
+                          TileLayer(
+                            urlTemplate: const String.fromEnvironment(
+                              'MAP_TILE_URL',
+                              defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            ),
+                            userAgentPackageName: 'org.lastbus.firemonitor',
+                          ),
+                        ...spreadLayers(
+                          result: result,
+                          evacuation: plan,
+                          training: true,
+                        ),
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: _overlaySeed!,
+                              width: 25,
+                              height: 25,
+                              child: const Icon(
+                                Icons.local_fire_department,
+                                color: Color(0xffa52f29),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                context.tr(
+                  'Час до вогню за моделлю:',
+                  'Modelled fire arrival:',
+                ),
+                style: const TextStyle(fontSize: 11),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                children: [
+                  for (var end = 1800; end <= result.horizon; end += 1800)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          color: spreadColor(end),
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${(end - 1800) ~/ 60}–${end ~/ 60} ${context.tr('хв', 'min')}',
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              Text(
+                context.tr(
+                  'Зони поширення: ${result.patches.length} · горизонт ${result.horizon ~/ 60} хв',
+                  'Spread polygons: ${result.patches.length} · ${result.horizon ~/ 60} min',
+                ),
+              ),
+              if (evacuation != null)
+                Text(
+                  plan == null
+                      ? (evacuation.message ??
+                            'За моделлю здійсненних рейсів немає.')
+                      : context.tr(
+                          'Автобус: ${plan.delivered} із ${evacuation.total ?? 0} осіб за моделлю.',
+                          'Simulated bus: ${plan.delivered} of ${evacuation.total} people.',
+                        ),
+                ),
+            ],
+            Wrap(
+              spacing: 4,
+              children: [
+                if (result != null)
+                  TextButton(
+                    onPressed: _focusTrainingOverlay,
+                    child: Text(context.tr('Показати на карті', 'Show on map')),
+                  ),
+                TextButton(
+                  onPressed: _showTrainingOverlayDetails,
+                  child: Text(context.tr('Деталі', 'Details')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<List<Polygon>> _loadBoundaries() async {
@@ -116,11 +746,23 @@ class _FireMapScreenState extends State<FireMapScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // A visible web map can lose keyboard focus to the local signal launcher.
+    if (state == AppLifecycleState.inactive) return;
+    if (state != AppLifecycleState.resumed && _player.playing) _player.toggle();
+    if (_trainingEnabled && state == AppLifecycleState.resumed) {
+      _startTrainingPolling();
+      unawaited(_checkTraining());
+    } else {
+      _trainingPoll?.cancel();
+    }
+    if (_training) return;
+    _transport.setActive(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
       _startPolling();
       _refresh();
     } else {
       _poll?.cancel();
+      _feedRetry?.cancel();
     }
   }
 
@@ -128,22 +770,101 @@ class _FireMapScreenState extends State<FireMapScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
+    _feedRetry?.cancel();
+    _trainingPoll?.cancel();
     _debounce?.cancel();
     _query.dispose();
     _searchFocus.dispose();
     _map.dispose();
     _sheet.dispose();
+    _transport.dispose();
+    _overlayUpdates.dispose();
+    _weatherRefresh?.cancel();
+    _weatherScroll.dispose();
+    _player.dispose();
     widget.source.dispose();
     widget.spreadSource?.dispose();
     super.dispose();
   }
 
+  void _openCommunityTrips({String? selectedTripId}) {
+    final navigator = Navigator.of(context);
+    navigator.push<void>(
+      MaterialPageRoute(
+        builder: (_) => TransportScreen.onMap(
+          updates: _transport,
+          selectedTripId: selectedTripId,
+          onShowPickup: (trip) {
+            final latest = _transport.activePickups
+                .where((item) => item.id == trip.id)
+                .firstOrNull;
+            if (latest == null || !mounted) return;
+            navigator.pop();
+            setState(() => _showPickups = true);
+            _map.move(latest.pickupPoint!, 15);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _pickupLayer() => ListenableBuilder(
+    listenable: _transport,
+    builder: (context, _) {
+      final pickups = <LatLng, List<PublishedTrip>>{};
+      for (final trip in _transport.activePickups) {
+        pickups.putIfAbsent(trip.pickupPoint!, () => []).add(trip);
+      }
+      final demo = _transport.board?.isDemo == true;
+      return MarkerLayer(
+        markers: [
+          for (final entry in pickups.entries)
+            Marker(
+              point: entry.key,
+              width: 60,
+              height: 48,
+              child: Tooltip(
+                message:
+                    '${demo ? 'Навчальна посадка' : 'Посадка громади'}: ${entry.value.first.pickupName}',
+                child: IconButton.filled(
+                  key: ValueKey('community-pickup-${entry.value.first.id}'),
+                  onPressed: () =>
+                      _openCommunityTrips(selectedTripId: entry.value.first.id),
+                  style: IconButton.styleFrom(
+                    backgroundColor: demo
+                        ? const Color(0xff85531e)
+                        : const Color(0xff514785),
+                  ),
+                  icon: demo
+                      ? const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'ТЕСТ',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        )
+                      : const Icon(Icons.directions_bus),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
   Future<void> _refresh() async {
     if (_loading) return;
+    _feedRetry?.cancel();
     setState(() => _loading = true);
     try {
       final feed = await widget.source.loadFeed();
       if (!mounted) return;
+      if (feed.refreshing && _poll?.isActive == true) {
+        _feedRetry = Timer(const Duration(seconds: 3), _refresh);
+      }
       setState(() {
         _feed = feed;
         _error = null;
@@ -280,7 +1001,9 @@ class _FireMapScreenState extends State<FireMapScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              error is StateError
+              context.english
+                  ? 'Location unavailable. Check location permissions or use search.'
+                  : error is StateError
                   ? error.message.toString()
                   : 'Не вдалося визначити місце. Скористайтеся пошуком.',
             ),
@@ -324,7 +1047,14 @@ class _FireMapScreenState extends State<FireMapScreen>
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Не вдалося відкрити джерело.')),
+          SnackBar(
+            content: Text(
+              context.tr(
+                'Не вдалося відкрити джерело.',
+                'Could not open the source.',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -350,7 +1080,7 @@ class _FireMapScreenState extends State<FireMapScreen>
     ++_assessmentRequest;
     _pilot = null;
     _seed = null;
-    _assessment = null;
+    _clearAssessment();
     _evacuationPlan = null;
     _assessmentError = null;
     _assessing = false;
@@ -371,7 +1101,7 @@ class _FireMapScreenState extends State<FireMapScreen>
       final sites = await source.sites();
       if (!mounted) return;
       final country = sites.where((site) => site.onDemand).firstOrNull;
-      if (country != null && (!forEvacuation || observation != null)) {
+      if (country != null) {
         _activatePilot(country);
         if (observation != null) {
           _chooseSeed(observation.point);
@@ -473,8 +1203,13 @@ class _FireMapScreenState extends State<FireMapScreen>
     if (_drawingFirebreak) {
       if (_coverageSite == null || !_coverageSite!.contains(point)) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Смуга має бути всередині завантаженої ділянки.'),
+          SnackBar(
+            content: Text(
+              context.tr(
+                'Смуга має бути всередині завантаженої ділянки.',
+                'Select a point inside the loaded area.',
+              ),
+            ),
           ),
         );
         return;
@@ -490,7 +1225,7 @@ class _FireMapScreenState extends State<FireMapScreen>
           _firebreaks.add(Firebreak(_breakDraft.first, point));
           _breakDraft.clear();
           _drawingFirebreak = false;
-          _assessment = null;
+          _clearAssessment();
           _assessmentError = null;
         });
       }
@@ -501,8 +1236,14 @@ class _FireMapScreenState extends State<FireMapScreen>
         SnackBar(
           content: Text(
             _pilot!.onDemand
-                ? 'Оберіть точку в межах України.'
-                : 'Оберіть осередок усередині синьої рамки.',
+                ? context.tr(
+                    'Оберіть точку в межах України.',
+                    'Choose a point in Ukraine.',
+                  )
+                : context.tr(
+                    'Оберіть осередок усередині синьої рамки.',
+                    'Choose an ignition point within the blue frame.',
+                  ),
           ),
         ),
       );
@@ -510,7 +1251,7 @@ class _FireMapScreenState extends State<FireMapScreen>
     }
     setState(() {
       _seed = point;
-      _assessment = null;
+      _clearAssessment();
       _assessmentError = null;
       ++_assessmentRequest;
       _coverageSite = _pilot!.onDemand ? null : _pilot;
@@ -528,17 +1269,24 @@ class _FireMapScreenState extends State<FireMapScreen>
     final fitCoverage = site.onDemand && _coverageSite == null;
     setState(() {
       _assessing = true;
-      _assessment = null;
+      _clearAssessment();
       _evacuationPlan = null;
       _assessmentError = null;
     });
     try {
-      final result = await source.assess(
-        site,
-        seed,
-        _horizonMinutes,
-        firebreaks: List.unmodifiable(_firebreaks),
-      );
+      final result = _training && _trainingRun != null
+          ? await source.assessTraining(
+              site,
+              seed,
+              _horizonMinutes,
+              _trainingRun!,
+            )
+          : await source.assess(
+              site,
+              seed,
+              _horizonMinutes,
+              firebreaks: List.unmodifiable(_firebreaks),
+            );
       if (!mounted || request != _assessmentRequest) return;
       setState(() {
         _assessment = result;
@@ -615,7 +1363,10 @@ class _FireMapScreenState extends State<FireMapScreen>
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => MonitoringReportSheet(
-      title: 'Історія супутникових сигналів',
+      title: context.tr(
+        'Історія супутникових сигналів',
+        'Satellite detection history',
+      ),
       loader: widget.source.signalHistory,
       kind: 'signals',
     ),
@@ -626,13 +1377,14 @@ class _FireMapScreenState extends State<FireMapScreen>
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => MonitoringReportSheet(
-      title: 'Перевірка моделі на архіві',
+      title: context.tr('Перевірка моделі на архіві', 'Model validation'),
       loader: widget.source.validationReport,
       kind: 'validation',
     ),
   );
 
   List<FireObservation> get _visible {
+    if (_training) return <FireObservation>[];
     final points =
         _feed?.filtered(
           now: DateTime.now().toUtc(),
@@ -655,52 +1407,110 @@ class _FireMapScreenState extends State<FireMapScreen>
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.white,
     appBar: AppBar(
-      backgroundColor: Colors.white,
-      leading: const Icon(
-        Icons.local_fire_department_outlined,
-        color: MonitorColors.fire,
+      backgroundColor: _training
+          ? const Color(0xffffedcc)
+          : const Color(0xff102e32),
+      foregroundColor: _training ? MonitorColors.ink : Colors.white,
+      actionsIconTheme: const IconThemeData(color: Colors.white),
+      leading: TextButton(
+        onPressed: widget.toggleLanguage,
+        style: TextButton.styleFrom(
+          foregroundColor: _training
+              ? MonitorColors.ink
+              : const Color(0xffffbc93),
+        ),
+        child: Tooltip(
+          message: context.tr('English', 'Українська'),
+          child: Text(context.tr('EN', 'UA')),
+        ),
       ),
-      title: const Text(
-        'Пожежі України',
+      title: Text(
+        _training
+            ? context.tr('Навчання · Маяки', 'Maiaky · Simulation')
+            : context.tr('Пожежі України', 'Ukraine Fires'),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+        style: TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          color: _training ? MonitorColors.ink : Colors.white,
+        ),
       ),
       actions: [
-        IconButton(
-          onPressed: () =>
-              Navigator.of(context).pushNamed<void>(evacuationRoute),
-          tooltip: 'Модель евакуації',
-          icon: const Icon(Icons.directions_bus_outlined),
-        ),
-        if (widget.spreadSource != null)
+        if (!_training) ...[
+          if (_pilot == null &&
+              _overlayEvent == null &&
+              MediaQuery.sizeOf(context).width >= 950)
+            TextButton.icon(
+              onPressed: _weatherOpen ? _closeWeather : _loadWeather,
+              style: TextButton.styleFrom(
+                foregroundColor: _weatherOpen
+                    ? const Color(0xffffbf84)
+                    : Colors.white,
+              ),
+              icon: const Icon(Icons.air),
+              label: Text(
+                _weatherOpen
+                    ? context.tr('До спостережень', 'Observations')
+                    : context.tr('Пожежна погода', 'Fire weather'),
+              ),
+            ),
+          if (MediaQuery.sizeOf(context).width >= 950) ...[
+            TextButton.icon(
+              onPressed: _showValidation,
+              icon: const Icon(Icons.insights_outlined),
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              label: Text(context.tr('Перевірка моделі', 'Validation')),
+            ),
+            const VerticalDivider(
+              indent: 17,
+              endIndent: 17,
+              width: 28,
+              color: Colors.white30,
+            ),
+          ],
+          if (!_weatherOpen && widget.spreadSource != null)
+            IconButton(
+              onPressed: _pilot != null
+                  ? () => setState(_cancelSpreadState)
+                  : _loadingSites
+                  ? null
+                  : _choosePilot,
+              tooltip: _pilot != null
+                  ? context.tr('Закрити оцінку', 'Close assessment')
+                  : context.tr('Оцінити поширення', 'Estimate spread'),
+              icon: Icon(
+                _pilot != null ? Icons.close : Icons.analytics_outlined,
+              ),
+            ),
+          if (!_weatherOpen && widget.spreadSource != null && _pilot == null)
+            IconButton(
+              onPressed: _loadingSites
+                  ? null
+                  : () => _choosePilot(forEvacuation: true),
+              tooltip: context.tr('План евакуації', 'Evacuation plan'),
+              icon: const Icon(Icons.route_outlined),
+            ),
           IconButton(
-            onPressed: _pilot != null
-                ? () => setState(_cancelSpreadState)
-                : _loadingSites
+            onPressed: _weatherOpen
+                ? _loadWeather
+                : _loading
                 ? null
-                : _choosePilot,
-            tooltip: _pilot != null ? 'Закрити оцінку' : 'Оцінити поширення',
-            icon: Icon(_pilot != null ? Icons.close : Icons.analytics_outlined),
+                : _refresh,
+            tooltip: _weatherOpen
+                ? context.tr('Оновити прогноз', 'Refresh forecast')
+                : context.tr('Оновити спостереження', 'Refresh observations'),
+            icon: const Icon(Icons.refresh),
           ),
-        if (widget.spreadSource != null && _pilot == null)
           IconButton(
-            onPressed: _loadingSites
-                ? null
-                : () => _choosePilot(forEvacuation: true),
-            tooltip: 'План евакуації',
-            icon: const Icon(Icons.route_outlined),
+            onPressed: _showAbout,
+            tooltip: context.tr(
+              'Джерела та можливості',
+              'Sources and features',
+            ),
+            icon: const Icon(Icons.info_outline),
           ),
-        IconButton(
-          onPressed: _loading ? null : _refresh,
-          tooltip: 'Оновити спостереження',
-          icon: const Icon(Icons.refresh),
-        ),
-        IconButton(
-          onPressed: _showAbout,
-          tooltip: 'Джерела та можливості',
-          icon: const Icon(Icons.info_outline),
-        ),
+        ],
       ],
       bottom: const PreferredSize(
         preferredSize: Size.fromHeight(1),
@@ -716,13 +1526,14 @@ class _FireMapScreenState extends State<FireMapScreen>
             return Row(
               children: [
                 SizedBox(
-                  width: 360,
+                  width: 374,
                   child: Column(
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: _searchBox(),
-                      ),
+                      if (!_training && !_weatherOpen)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: _searchBox(),
+                        ),
                       Expanded(child: _panel(null)),
                     ],
                   ),
@@ -735,7 +1546,25 @@ class _FireMapScreenState extends State<FireMapScreen>
           return Stack(
             children: [
               Positioned.fill(child: _mapCanvas(wide: false)),
-              Positioned(top: 14, left: 14, right: 14, child: _searchBox()),
+              if (!_training && !_weatherOpen)
+                Positioned(top: 14, left: 14, right: 14, child: _searchBox()),
+              if (!_training &&
+                  _pilot == null &&
+                  _overlayEvent == null &&
+                  _places == null)
+                Positioned(
+                  left: 14,
+                  top: _weatherOpen ? 12 : 82,
+                  child: FilledButton.icon(
+                    onPressed: _weatherOpen ? _closeWeather : _loadWeather,
+                    icon: const Icon(Icons.air),
+                    label: Text(
+                      _weatherOpen
+                          ? context.tr('До спостережень', 'Observations')
+                          : context.tr('Пожежна погода', 'Fire weather'),
+                    ),
+                  ),
+                ),
               NotificationListener<DraggableScrollableNotification>(
                 onNotification: (notification) {
                   if ((_sheetExtent - notification.extent).abs() > .01) {
@@ -785,8 +1614,11 @@ class _FireMapScreenState extends State<FireMapScreen>
             if (value.trim().length >= 2) _search(value, ++_request);
           },
           decoration: InputDecoration(
-            labelText: 'Знайти місто або село',
-            hintText: 'Наприклад, Наталине',
+            labelText: context.tr(
+              'Знайти місто або село',
+              'Find a city or village',
+            ),
+            hintText: context.tr('Наприклад, Наталине…', 'For example, Lviv…'),
             prefixIcon: const Icon(Icons.search),
             border: InputBorder.none,
             enabledBorder: InputBorder.none,
@@ -795,7 +1627,7 @@ class _FireMapScreenState extends State<FireMapScreen>
             suffixIcon: _query.text.isEmpty
                 ? null
                 : IconButton(
-                    tooltip: 'Очистити пошук',
+                    tooltip: context.tr('Очистити пошук', 'Clear search'),
                     icon: const Icon(Icons.close),
                     onPressed: () {
                       _query.clear();
@@ -809,19 +1641,21 @@ class _FireMapScreenState extends State<FireMapScreen>
           ),
         ),
         if (_searching)
-          const LinearProgressIndicator(
+          LinearProgressIndicator(
             minHeight: 2,
-            semanticsLabel: 'Шукаємо населений пункт',
+            semanticsLabel: context.tr('Шукаємо населений пункт', 'Searching…'),
           ),
         if (_searchError != null)
           Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               children: [
-                Text(_searchError!),
+                Text(
+                  context.tr(_searchError!, 'Search unavailable. Try again.'),
+                ),
                 TextButton(
                   onPressed: () => _search(_query.text, ++_request),
-                  child: const Text('Повторити пошук'),
+                  child: Text(context.tr('Повторити пошук', 'Retry search')),
                 ),
               ],
             ),
@@ -830,9 +1664,14 @@ class _FireMapScreenState extends State<FireMapScreen>
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 270),
             child: _places!.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('Нічого не знайдено. Уточніть назву.'),
+                ? Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      context.tr(
+                        'Нічого не знайдено. Уточніть назву.',
+                        'No results. Try a different spelling.',
+                      ),
+                    ),
                   )
                 : ListView(
                     shrinkWrap: true,
@@ -847,7 +1686,7 @@ class _FireMapScreenState extends State<FireMapScreen>
                       Padding(
                         padding: const EdgeInsets.all(8),
                         child: Text(
-                          'Пошук: ${_places!.map((place) => place.source).toSet().join(' · ')}',
+                          '${context.tr('Пошук', 'Search')}: ${_places!.map((place) => place.source).toSet().join(' · ')}',
                           style: const TextStyle(fontSize: 11),
                         ),
                       ),
@@ -887,7 +1726,7 @@ class _FireMapScreenState extends State<FireMapScreen>
                   minZoom: 4,
                   maxZoom: 18,
                   backgroundColor: const Color(0xffe8eef1),
-                  onTap: (_, point) => _chooseSeed(point),
+                  onTap: _training ? null : (_, point) => _chooseSeed(point),
                   onPositionChanged: (camera, _) {
                     if ((camera.zoom - _zoom).abs() >= .2) {
                       setState(() => _zoom = camera.zoom);
@@ -917,11 +1756,31 @@ class _FireMapScreenState extends State<FireMapScreen>
                     PolygonLayer(polygons: snapshot.data!),
                   ...spreadLayers(
                     result: _assessment,
+                    playback: _manualPlayback,
                     coverage: _coverageSite,
                     firebreaks: _firebreaks,
                     draft: _breakDraft,
                     evacuation: _assessment == null ? null : _evacuationPlan,
                   ),
+                  if (_manualPlayback)
+                    FireProgressLayer(
+                      _assessment!,
+                      _player,
+                      plan: _evacuationPlan,
+                    ),
+                  if (_overlayAssessment != null)
+                    ...spreadLayers(
+                      result: _overlayAssessment,
+                      playback: _playingScenario,
+                      evacuation: _overlayPlan,
+                      training: true,
+                    ),
+                  if (_playingScenario)
+                    FireProgressLayer(
+                      _overlayAssessment!,
+                      _player,
+                      plan: _overlayPlan,
+                    ),
                   MarkerLayer(
                     markers: [
                       if (_seed != null)
@@ -929,16 +1788,19 @@ class _FireMapScreenState extends State<FireMapScreen>
                           point: _seed!,
                           width: 42,
                           height: 42,
-                          child: const Tooltip(
-                            message: 'Осередок задано користувачем',
-                            child: Icon(
+                          child: Tooltip(
+                            message: context.tr(
+                              'Початкова точка поширення',
+                              'Ignition point',
+                            ),
+                            child: const Icon(
                               Icons.add_location_alt,
                               color: Color(0xffa52f29),
                               size: 38,
                             ),
                           ),
                         ),
-                      if (_showObservations)
+                      if (!_weatherOpen && _showObservations)
                         for (final cluster in clusters)
                           Marker(
                             point: cluster.center,
@@ -946,13 +1808,22 @@ class _FireMapScreenState extends State<FireMapScreen>
                             height: 48,
                             child: Tooltip(
                               message: cluster.points.length > 1
-                                  ? '${observationCount(cluster.points.length)}; збільшити'
-                                  : 'Термоточка · ${localTime(cluster.points.first.observedAt)}',
+                                  ? context.tr(
+                                      '${observationCount(cluster.points.length)}; збільшити',
+                                      '${cluster.points.length} observations · zoom in',
+                                    )
+                                  : '${context.tr('Термоточка', 'Hotspot')} · ${localTime(cluster.points.first.observedAt)}',
                               child: Semantics(
                                 button: true,
                                 label: cluster.points.length > 1
-                                    ? '${cluster.points.length} супутникових спостережень'
-                                    : 'Відкрити термоточку',
+                                    ? context.tr(
+                                        '${cluster.points.length} супутникових спостережень',
+                                        '${cluster.points.length} satellite observations',
+                                      )
+                                    : context.tr(
+                                        'Відкрити термоточку',
+                                        'Open hotspot',
+                                      ),
                                 child: InkResponse(
                                   onTap: () => _openCluster(cluster),
                                   child: Center(
@@ -1022,16 +1893,62 @@ class _FireMapScreenState extends State<FireMapScreen>
                           point: _location!,
                           width: 28,
                           height: 28,
-                          child: const Tooltip(
-                            message: 'Ваше місце',
-                            child: Icon(
+                          child: Tooltip(
+                            message: context.tr('Ваше місце', 'Your location'),
+                            child: const Icon(
                               Icons.my_location,
                               color: Color(0xff265d9d),
                             ),
                           ),
                         ),
+                      if (_overlaySeed != null)
+                        Marker(
+                          point: _overlaySeed!,
+                          width: 48,
+                          height: 48,
+                          child: Tooltip(
+                            message: context.tr(
+                              'Сценарна пожежа · Маяки · відкрити розрахунок',
+                              'Maiaky · open fire simulation',
+                            ),
+                            child: Semantics(
+                              label: context.tr(
+                                'Сценарна пожежа в Маяках',
+                                'Simulated fire in Maiaky',
+                              ),
+                              button: true,
+                              child: InkResponse(
+                                key: const ValueKey('training-fire-marker'),
+                                onTap: _showTrainingOverlayDetails,
+                                child: Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xffdc6e27),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 3,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.local_fire_department,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
+                  if (!_weatherOpen &&
+                      !_training &&
+                      _showPickups &&
+                      _pilot == null)
+                    _pickupLayer(),
+                  if (_weatherOpen && _forecast != null)
+                    WeatherMarkers(_forecast!, _selectWeather),
                 ],
               ),
             ),
@@ -1050,7 +1967,7 @@ class _FireMapScreenState extends State<FireMapScreen>
                       _map.camera.center,
                       math.min(_map.camera.zoom + 1, 18),
                     ),
-                    tooltip: 'Збільшити карту',
+                    tooltip: context.tr('Збільшити карту', 'Zoom in'),
                     icon: const Icon(Icons.add),
                   ),
                   IconButton(
@@ -1058,20 +1975,40 @@ class _FireMapScreenState extends State<FireMapScreen>
                       _map.camera.center,
                       math.max(_map.camera.zoom - 1, 4),
                     ),
-                    tooltip: 'Зменшити карту',
+                    tooltip: context.tr('Зменшити карту', 'Zoom out'),
                     icon: const Icon(Icons.remove),
                   ),
                   const SizedBox(width: 28, child: Divider(height: 1)),
                   IconButton(
                     onPressed: _locating ? null : _locate,
-                    tooltip: 'Моє місце',
+                    tooltip: context.tr('Моє місце', 'My location'),
                     icon: const Icon(Icons.my_location),
                   ),
                   IconButton(
                     onPressed: _fitUkraine,
-                    tooltip: 'Показати всю Україну',
+                    tooltip: context.tr(
+                      'Показати всю Україну',
+                      'Show all of Ukraine',
+                    ),
                     icon: const Icon(Icons.fit_screen_outlined),
                   ),
+                  if (_playingScenario || _manualPlayback)
+                    ListenableBuilder(
+                      listenable: _player,
+                      builder: (context, _) => IconButton(
+                        tooltip: context.tr(
+                          'Перенос диму · умовна схема, без оцінки концентрації',
+                          'Smoke drift · illustrative only, no concentrations',
+                        ),
+                        onPressed: _player.toggleSmoke,
+                        isSelected: _player.smoke,
+                        selectedIcon: const Icon(
+                          Icons.cloud,
+                          color: Color(0xff68469b),
+                        ),
+                        icon: const Icon(Icons.cloud_outlined),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -1089,30 +2026,71 @@ class _FireMapScreenState extends State<FireMapScreen>
                   child: Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      const Text(
-                        'Підкладка карти недоступна',
-                        style: TextStyle(fontSize: 12),
+                      Text(
+                        context.tr(
+                          'Підкладка карти недоступна',
+                          'Base map unavailable',
+                        ),
+                        style: const TextStyle(fontSize: 12),
                       ),
                       TextButton(
                         onPressed: () => setState(() {
                           _tileError = false;
                           _tileGeneration++;
                         }),
-                        child: const Text('Повторити'),
+                        child: Text(context.tr('Повторити', 'Retry')),
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-          if (_assessment case final SpreadAssessment result)
+          if (!_manualPlayback && !_playingScenario && _assessment != null)
             Positioned(
               left: 12,
               right: 75,
               bottom: wide ? 65 : constraints.maxHeight * _sheetExtent + 64,
               child: Align(
                 alignment: Alignment.bottomLeft,
-                child: SpreadLegend(result: result),
+                child: SpreadLegend(result: _assessment!),
+              ),
+            ),
+          if (_playingScenario || _manualPlayback)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: wide ? 57 : constraints.maxHeight * _sheetExtent + 55,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 650),
+                  child: FireTimeline(
+                    _player,
+                    _manualPlayback ? _assessment! : _overlayAssessment!,
+                    _manualPlayback ? _evacuationPlan : _overlayPlan,
+                  ),
+                ),
+              ),
+            ),
+          if (_overlayEvent != null && !_playingScenario)
+            Positioned(
+              left: 10,
+              right: wide ? null : 10,
+              bottom:
+                  (wide ? 60.0 : constraints.maxHeight * _sheetExtent + 60) +
+                  (_assessment == null ? 0 : 90),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 330,
+                  maxHeight: math.max(
+                    160.0,
+                    constraints.maxHeight -
+                        (wide
+                            ? 60.0
+                            : constraints.maxHeight * _sheetExtent + 60) -
+                        (_assessment == null ? 90 : 180),
+                  ),
+                ),
+                child: SingleChildScrollView(child: _trainingOverlayCard()),
               ),
             ),
           Positioned(
@@ -1129,11 +2107,14 @@ class _FireMapScreenState extends State<FireMapScreen>
                     onTap: () => _openLink(
                       Uri.parse('https://www.openstreetmap.org/copyright'),
                     ),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
                       child: Text(
-                        '© OpenStreetMap contributors\nМежі: OCHA / Картографія',
-                        style: TextStyle(
+                        '© OpenStreetMap contributors\n${context.tr('Межі: OCHA / Картографія', 'Boundaries: OCHA / Kartographia')}',
+                        style: const TextStyle(
                           fontSize: 10,
                           color: MonitorColors.ink,
                         ),
@@ -1150,24 +2131,75 @@ class _FireMapScreenState extends State<FireMapScreen>
   );
 
   Widget _panel(ScrollController? controller) {
+    if (_weatherOpen) {
+      _weatherSheetScroll = controller;
+      return WeatherPanel(
+        forecast: _forecast,
+        controller: controller ?? _weatherScroll,
+        failed: _weatherFailed,
+        close: _closeWeather,
+        retry: _loadWeather,
+        onSelect: _selectWeather,
+        onHour: (hour) => setState(() => _forecast!.hour = hour),
+        source: () => _openLink(Uri.parse('https://open-meteo.com/en/docs')),
+      );
+    }
+    if (_training && _pilot == null) {
+      return ListView(
+        controller: controller,
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            context.tr('Навчальна пожежа в Маяках', 'Maiaky fire simulation'),
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _trainingError ??
+                context.tr(
+                  'Очікуємо сигнал від сцени. Коли він надійде, карта автоматично покаже осередок і запустить розрахунок.',
+                  'Waiting for the simulation signal. The assessment will start automatically.',
+                ),
+          ),
+        ],
+      );
+    }
     if (_pilot case final SpreadSite site) {
       return CustomScrollView(
         key: ValueKey('spread-${site.id}'),
         controller: controller,
         slivers: [
+          if (_playingScenario)
+            SliverToBoxAdapter(child: _trainingOverlayCard()),
+          if (_training && _trainingError != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  _trainingError!,
+                  style: const TextStyle(color: Colors.red),
+                ),
+              ),
+            ),
           SliverToBoxAdapter(
             child: SpreadPanel(
+              training: _training,
+              signalAt: _trainingObserved,
               site: _assessment?.site ?? _coverageSite ?? site,
               seed: _seed,
               minutes: _horizonMinutes,
               busy: _assessing,
               result: _assessment,
+              playback: _manualPlayback,
+              onTogglePlayback: _overlayEvent == null
+                  ? _toggleManualPlayback
+                  : null,
               error: _assessmentError,
               onCalculate: _assessSpread,
               onClose: () => setState(_cancelSpreadState),
               onMinutes: (value) => setState(() {
                 _horizonMinutes = value;
-                _assessment = null;
+                _clearAssessment();
                 _assessmentError = null;
               }),
               onTarget: _focusTarget,
@@ -1179,11 +2211,12 @@ class _FireMapScreenState extends State<FireMapScreen>
               firebreaks: _firebreaks,
               drawingFirebreak: _drawingFirebreak,
               draftPoints: _breakDraft.length,
-              canAddFirebreak: _coverageSite != null && _seed != null,
+              canAddFirebreak:
+                  !_training && _coverageSite != null && _seed != null,
               onAddFirebreak: _toggleFirebreak,
               onRemoveFirebreak: (index) => setState(() {
                 _firebreaks.removeAt(index);
-                _assessment = null;
+                _clearAssessment();
                 _breakDraft.clear();
                 _drawingFirebreak = false;
               }),
@@ -1196,6 +2229,7 @@ class _FireMapScreenState extends State<FireMapScreen>
     return CustomScrollView(
       controller: controller,
       slivers: [
+        if (_playingScenario) SliverToBoxAdapter(child: _trainingOverlayCard()),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
@@ -1216,8 +2250,8 @@ class _FireMapScreenState extends State<FireMapScreen>
                   ),
                 Text(
                   _selectedPlace == null
-                      ? 'Вся Україна'
-                      : '${_selectedPlace!.name} · 50 км',
+                      ? context.tr('Вся Україна', 'All of Ukraine')
+                      : '${_selectedPlace!.name} · 50 ${context.tr('км', 'km')}',
                   style: const TextStyle(
                     fontSize: 21,
                     fontWeight: FontWeight.w700,
@@ -1225,7 +2259,10 @@ class _FireMapScreenState extends State<FireMapScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Супутникові спостереження за $_hours год',
+                  context.tr(
+                    'Супутникові спостереження за $_hours год',
+                    'Satellite observations · last $_hours hours',
+                  ),
                   style: const TextStyle(
                     color: MonitorColors.muted,
                     fontSize: 13,
@@ -1237,13 +2274,23 @@ class _FireMapScreenState extends State<FireMapScreen>
                   loading: _loading,
                   connectionLost: _connectionLost,
                 ),
+                const SizedBox(height: 10),
+                TransportSummary(
+                  updates: _transport,
+                  onOpen: _openCommunityTrips,
+                ),
                 if (_error != null) ...[
                   const SizedBox(height: 10),
-                  Text(_error!),
+                  Text(
+                    context.tr(
+                      _error!,
+                      'Update failed. Check your connection.',
+                    ),
+                  ),
                   TextButton.icon(
                     onPressed: _loading ? null : _refresh,
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Спробувати знову'),
+                    label: Text(context.tr('Спробувати знову', 'Try again')),
                   ),
                 ],
                 const SizedBox(height: 12),
@@ -1253,7 +2300,7 @@ class _FireMapScreenState extends State<FireMapScreen>
                   children: [
                     for (final hours in [3, 6, 24])
                       ChoiceChip(
-                        label: Text('$hours год'),
+                        label: Text(context.tr('$hours год', '$hours h')),
                         selected: _hours == hours,
                         onSelected: (_) => setState(() {
                           _hours = hours;
@@ -1265,28 +2312,52 @@ class _FireMapScreenState extends State<FireMapScreen>
                 ExpansionTile(
                   key: const PageStorageKey('map-layers'),
                   tilePadding: EdgeInsets.zero,
-                  title: const Text(
-                    'Шари та фільтри',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  title: Text(
+                    context.tr('Шари та фільтри', 'Layers and filters'),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   children: [
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Термоточки FIRMS'),
+                      title: Text(
+                        context.tr('Термоточки FIRMS', 'FIRMS hotspots'),
+                      ),
                       value: _showObservations,
                       onChanged: (value) =>
                           setState(() => _showObservations = value),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Межі областей'),
+                      title: Text(
+                        context.tr('Межі областей', 'Regional boundaries'),
+                      ),
                       value: _showBoundaries,
                       onChanged: (value) =>
                           setState(() => _showBoundaries = value),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Приховати низьку впевненість'),
+                      title: Text(
+                        context.tr(
+                          'Посадки автобусів громади',
+                          'Community bus stops',
+                        ),
+                      ),
+                      value: _showPickups,
+                      onChanged: (value) =>
+                          setState(() => _showPickups = value),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        context.tr(
+                          'Приховати низьку впевненість',
+                          'Hide low confidence detections',
+                        ),
+                      ),
                       value: _hideLow,
                       onChanged: (value) => setState(() {
                         _hideLow = value;
@@ -1298,7 +2369,10 @@ class _FireMapScreenState extends State<FireMapScreen>
                 const Divider(height: 16),
                 if (_selected == null)
                   Text(
-                    '${observationCount(points.length)} ${_selectedPlace == null ? 'у межах України' : 'у радіусі 50 км'}',
+                    context.tr(
+                      '${observationCount(points.length)} ${_selectedPlace == null ? 'у межах України' : 'у радіусі 50 км'}',
+                      '${points.length} detections ${_selectedPlace == null ? 'in Ukraine' : 'within 50 km'}',
+                    ),
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
               ],
@@ -1333,8 +2407,14 @@ class _FireMapScreenState extends State<FireMapScreen>
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
               child: Text(
                 _feed == null || _feed!.status == 'unavailable'
-                    ? 'Після відновлення джерел тут з’являться спостереження.'
-                    : 'За вибраними фільтрами термоточок немає. Це не означає відсутність пожежі.',
+                    ? context.tr(
+                        'Після відновлення джерел тут з’являться спостереження.',
+                        'Detections will appear when sources reconnect.',
+                      )
+                    : context.tr(
+                        'За вибраними фільтрами термоточок немає. Це не означає відсутність пожежі.',
+                        'No hotspots match the filters. This does not rule out a fire.',
+                      ),
               ),
             ),
           )
@@ -1359,13 +2439,21 @@ class _FireMapScreenState extends State<FireMapScreen>
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Час знімка відрізняється від часу завантаження. Спостереження не є підтвердженими пожежами чи перекриттями.',
-                  style: TextStyle(fontSize: 12, color: MonitorColors.muted),
+                Text(
+                  context.tr(
+                    'Час знімка відрізняється від часу завантаження. Спостереження не є підтвердженими пожежами чи перекриттями.',
+                    'Satellite acquisition time differs from retrieval time. Detections do not confirm fires or road closures.',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: MonitorColors.muted,
+                  ),
                 ),
                 TextButton(
                   onPressed: _showAbout,
-                  child: const Text('Про дані й наступні етапи'),
+                  child: Text(
+                    context.tr('Про дані й наступні етапи', 'About the data'),
+                  ),
                 ),
               ],
             ),
@@ -1387,28 +2475,37 @@ class _FireMapScreenState extends State<FireMapScreen>
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Дані та можливості',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                  context.tr('Дані та можливості', 'Data and features'),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               IconButton(
                 onPressed: () => Navigator.pop(context),
-                tooltip: 'Закрити',
+                tooltip: context.tr('Закрити', 'Close'),
                 icon: const Icon(Icons.close),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Карта реальних спостережень і сценарна оцінка навколо вибраної точки України. Доступність осередку '
-            'та підтверджені евакуаційні рейси не визначаються автоматично з термоточки.',
+          Text(
+            context.tr(
+              'Карта реальних спостережень і сценарна оцінка навколо вибраної точки України. Доступність осередку '
+                  'та підтверджені евакуаційні рейси не визначаються автоматично з термоточки.',
+              'Satellite observations and experimental spread estimates across Ukraine. Hotspots do not establish access to the site or confirm evacuation services.',
+            ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Дані FIRMS надходять після прольоту супутника й обробки. Хмари, дим і час між прольотами '
-            'можуть приховати пожежу. На карті показано центр пікселя, а не точну межу.',
+          Text(
+            context.tr(
+              'Дані FIRMS надходять після прольоту супутника й обробки. Хмари, дим і час між прольотами '
+                  'можуть приховати пожежу. На карті показано центр пікселя, а не точну межу.',
+              'FIRMS data arrives after satellite overpass and processing. Clouds, smoke and revisit intervals can hide fires. Markers show pixel centres.',
+            ),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
@@ -1417,7 +2514,9 @@ class _FireMapScreenState extends State<FireMapScreen>
               _showSignals();
             },
             icon: const Icon(Icons.history),
-            label: const Text('Історія перших сигналів'),
+            label: Text(
+              context.tr('Історія перших сигналів', 'Detection history'),
+            ),
           ),
           OutlinedButton.icon(
             onPressed: () {
@@ -1425,7 +2524,12 @@ class _FireMapScreenState extends State<FireMapScreen>
               _showValidation();
             },
             icon: const Icon(Icons.fact_check_outlined),
-            label: const Text('Перевірка моделі на реальній пожежі'),
+            label: Text(
+              context.tr(
+                'Перевірка моделі на реальній пожежі',
+                'Model validation and ML',
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           for (final source in _feed?.sources ?? <FeedSourceInfo>[])
@@ -1434,19 +2538,22 @@ class _FireMapScreenState extends State<FireMapScreen>
               title: Text(source.name),
               subtitle: Text(
                 '${source.status == 'ready'
-                    ? 'Отримано'
+                    ? context.tr('Отримано', 'Received')
                     : source.status == 'stale'
-                    ? 'Збережені дані'
-                    : 'Недоступно'} · ${localTime(source.fetchedAt)}',
+                    ? context.tr('Збережені дані', 'Cached')
+                    : context.tr('Недоступно', 'Unavailable')} · ${localTime(source.fetchedAt)}',
               ),
               trailing: const Icon(Icons.open_in_new, size: 18),
               onTap: () => _openLink(source.url),
             ),
           const SizedBox(height: 8),
-          const Text(
-            'Межі: Картографія / OCHA, CC BY 3.0 IGO. Карта: © OpenStreetMap contributors, ODbL. '
-            'Пошук: Open-Meteo / GeoNames.',
-            style: TextStyle(fontSize: 12, color: MonitorColors.muted),
+          Text(
+            context.tr(
+              'Межі: Картографія / OCHA, CC BY 3.0 IGO. Карта: © OpenStreetMap contributors, ODbL. '
+                  'Пошук: Open-Meteo / GeoNames.',
+              'Boundaries: Kartographia / OCHA, CC BY 3.0 IGO. Map: © OpenStreetMap contributors, ODbL. Search: Open-Meteo / GeoNames.',
+            ),
+            style: const TextStyle(fontSize: 12, color: MonitorColors.muted),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
@@ -1454,7 +2561,12 @@ class _FireMapScreenState extends State<FireMapScreen>
               Uri.parse('https://www.earthdata.nasa.gov/data/tools/firms/faq'),
             ),
             icon: const Icon(Icons.open_in_new, size: 17),
-            label: const Text('Як читати спостереження FIRMS'),
+            label: Text(
+              context.tr(
+                'Як читати спостереження FIRMS',
+                'Understanding FIRMS detections',
+              ),
+            ),
           ),
         ],
       ),

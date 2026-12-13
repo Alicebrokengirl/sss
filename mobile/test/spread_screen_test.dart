@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:last_bus/main.dart';
+import 'package:last_bus/monitoring_data.dart';
 import 'package:last_bus/spread_data.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -29,6 +30,9 @@ class FakeSpread extends SpreadSource {
     calls++;
     lastFirebreaks = firebreaks;
     final data = spreadFixture();
+    data['arrival_cells'] = [
+      [0, 2500, 35.475, 49.347, 35.476, 49.346],
+    ];
     if (firebreaks.isNotEmpty) {
       data['comparison'] = {
         'note': 'Test comparison',
@@ -61,7 +65,49 @@ class CountrySpread extends FakeSpread {
   ];
 }
 
+class TrainingMonitor extends FakeMonitor {
+  Map<String, dynamic>? event;
+  int feedReads = 0;
+
+  @override
+  Future<Map<String, dynamic>> trainingState() async => {
+    'enabled': true,
+    'status': event == null ? 'waiting' : 'signal',
+    'event': ?event,
+  };
+
+  @override
+  Future<Never> loadFeed() async {
+    feedReads++;
+    throw StateError('The training map must not load live observations');
+  }
+}
+
+class OverlayMonitor extends FakeMonitor {
+  Map<String, dynamic>? event;
+  bool offline = false;
+  int feedReads = 0;
+
+  @override
+  Future<Map<String, dynamic>> trainingState() async {
+    if (offline) throw StateError('training channel disconnected');
+    return {
+      'enabled': true,
+      'mode': 'overlay',
+      'status': event == null ? 'waiting' : 'signal',
+      'event': ?event,
+    };
+  }
+
+  @override
+  Future<FeedSnapshot> loadFeed() {
+    feedReads++;
+    return super.loadFeed();
+  }
+}
+
 class EvacuationSpread extends FakeSpread {
+  bool dynamicCells = false;
   @override
   Future<SpreadAssessment> assess(
     SpreadSite site,
@@ -75,6 +121,11 @@ class EvacuationSpread extends FakeSpread {
     final refuge = [35.478, 49.347];
     return SpreadAssessment.fromJson({
       ...spreadFixture(),
+      if (dynamicCells)
+        'arrival_cells': [
+          [0, 2500, 35.475, 49.347, 35.476, 49.346],
+          [900, 2500, 35.476, 49.347, 35.477, 49.346],
+        ],
       'evacuation': {
         'name': 'Наталине',
         'total': 6,
@@ -111,6 +162,199 @@ class EvacuationSpread extends FakeSpread {
 }
 
 void main() {
+  testWidgets(
+    'a small live map displays the fire and its local spread preview',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
+      rootBundle.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMessageHandler('flutter/assets', (message) {
+            final path = String.fromCharCodes(message!.buffer.asUint8List());
+            return SynchronousFuture(
+              ByteData.sublistView(File(path).readAsBytesSync()),
+            );
+          });
+      final spread = EvacuationSpread()..dynamicCells = true;
+      final site = (await spread.sites()).single;
+      final source = OverlayMonitor()
+        ..event = {
+          'id': 'small-screen',
+          'site': site.id,
+          'observed_at': '2026-12-11T09:00:00Z',
+          'latitude': site.center.latitude,
+          'longitude': site.center.longitude,
+          'horizon_minutes': 90,
+        };
+      await tester.pumpWidget(
+        FireMapApp(source: source, spreadSource: spread, mapTiles: false),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Пожежі України'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('training-fire-summary')),
+        findsOneWidget,
+      );
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.text('0,25 га'), findsWidgets);
+      await tester.tap(find.byTooltip('Пауза'));
+      await tester.pumpAndSettle();
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      slider.onChanged!(900);
+      await tester.pump();
+      expect(find.text('0,50 га'), findsWidgets);
+      expect(find.text('Прибули: 6 із 6 осіб'), findsOneWidget);
+      slider.onChanged!(299);
+      await tester.pump();
+      expect(find.text('Прибули: 0 із 6 осіб'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('same live map reacts to emit, reset and another emit', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
+    rootBundle.clear();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMessageHandler('flutter/assets', (message) {
+          final path = String.fromCharCodes(message!.buffer.asUint8List());
+          return SynchronousFuture(
+            ByteData.sublistView(File(path).readAsBytesSync()),
+          );
+        });
+    final source = OverlayMonitor();
+    final spread = EvacuationSpread();
+    await tester.pumpWidget(
+      FireMapApp(source: source, spreadSource: spread, mapTiles: false),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Пожежі України'), findsOneWidget);
+    expect(source.feedReads, 1);
+    expect(spread.calls, 0);
+    final map = tester.widget<FlutterMap>(find.byType(FlutterMap));
+    final center = map.mapController!.camera.center;
+    final zoom = map.mapController!.camera.zoom;
+    final site = (await spread.sites()).single;
+    source.event = {
+      'id': 'first',
+      'site': site.id,
+      'observed_at': '2026-12-11T09:00:00Z',
+      'latitude': site.center.latitude,
+      'longitude': site.center.longitude,
+      'horizon_minutes': 90,
+    };
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Пожежі України'), findsOneWidget);
+    expect(find.byKey(const ValueKey('training-fire-marker')), findsOneWidget);
+    expect(find.byKey(const ValueKey('training-fire-summary')), findsOneWidget);
+    expect(find.text('Час до вогню за моделлю:'), findsOneWidget);
+    expect(find.textContaining('Зони поширення: 1'), findsOneWidget);
+    expect(find.text('Автобус: 6 із 6 осіб за моделлю.'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsNWidgets(2));
+    expect(find.text('НАВЧАННЯ'), findsNothing);
+    expect(find.byTooltip('Оновити спостереження'), findsOneWidget);
+    expect(source.feedReads, 1);
+    expect(map.mapController!.camera.center, center);
+    expect(map.mapController!.camera.zoom, zoom);
+    await tester.tap(find.byKey(const ValueKey('training-fire-marker')));
+    await tester.pumpAndSettle();
+    expect(find.text('Сценарна пожежа · Маяки'), findsOneWidget);
+    expect(
+      find.text('Автобусна евакуація за моделлю: 6 із 6 осіб.'),
+      findsOneWidget,
+    );
+    source.offline = true;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Пожежі України'), findsOneWidget);
+    expect(find.textContaining('Навчальний канал недоступний'), findsWidgets);
+    source.offline = false;
+    source.event = null;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Сценарну пожежу завершено'), findsOneWidget);
+    await tester.tap(find.text('Закрити'));
+    await tester.pumpAndSettle();
+    expect(find.text('Пожежі України'), findsOneWidget);
+    expect(find.byKey(const ValueKey('training-fire-marker')), findsNothing);
+    expect(find.byKey(const ValueKey('training-fire-summary')), findsNothing);
+    expect(source.feedReads, 1);
+    expect(map.mapController!.camera.center, center);
+    expect(map.mapController!.camera.zoom, zoom);
+    source.event = {
+      'id': 'second',
+      'site': site.id,
+      'observed_at': '2026-12-11T09:01:00Z',
+      'latitude': site.center.latitude,
+      'longitude': site.center.longitude,
+      'horizon_minutes': 90,
+    };
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Пожежі України'), findsOneWidget);
+    expect(find.byKey(const ValueKey('training-fire-marker')), findsOneWidget);
+    expect(spread.calls, 2);
+    await tester.tap(find.text('Показати на карті'));
+    await tester.pumpAndSettle();
+    expect(map.mapController!.camera.zoom, greaterThan(zoom));
+  });
+
+  testWidgets(
+    'an external training signal starts the assessment without a tap',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
+      rootBundle.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMessageHandler('flutter/assets', (message) {
+            final path = String.fromCharCodes(message!.buffer.asUint8List());
+            return SynchronousFuture(
+              ByteData.sublistView(File(path).readAsBytesSync()),
+            );
+          });
+      final source = TrainingMonitor();
+      final spread = EvacuationSpread();
+      await tester.pumpWidget(
+        FireMapApp(source: source, spreadSource: spread, mapTiles: false),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Навчання · Маяки'), findsOneWidget);
+      expect(spread.calls, 0);
+      final site = (await spread.sites()).single;
+      source.event = {
+        'id': 'test-ignition',
+        'site': site.id,
+        'observed_at': '2026-12-11T09:00:00Z',
+        'latitude': site.center.latitude,
+        'longitude': site.center.longitude,
+        'horizon_minutes': 90,
+      };
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Отримано навчальний сигнал'), findsOneWidget);
+      expect(find.text('Усіх 6 можна вивезти за моделлю.'), findsOneWidget);
+      expect(source.feedReads, 0);
+      await tester.pump(const Duration(seconds: 2));
+      expect(spread.calls, 1);
+      source.event = null;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Очікуємо сигнал від сцени'), findsOneWidget);
+      expect(find.text('Усіх 6 можна вивезти за моделлю.'), findsNothing);
+    },
+  );
   testWidgets(
     'map shows planned pickup and clears it when no trip is possible',
     (tester) async {
@@ -288,6 +532,17 @@ void main() {
       expect(find.text('Час наближення вогню в моделі'), findsOneWidget);
       expect(find.text('Сценарна оцінка · час до вогню'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      final animate = find.text('Відтворити поширення');
+      await tester.ensureVisible(animate);
+      await tester.pumpAndSettle();
+      await tester.tap(animate);
+      await tester.pumpAndSettle();
+      expect(find.byType(Slider), findsOneWidget);
+      expect(find.text('Сценарна оцінка · час до вогню'), findsNothing);
+      await tester.tap(find.text('Повернути часові зони'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Slider), findsNothing);
+      expect(find.text('Сценарна оцінка · час до вогню'), findsOneWidget);
       final add = find.widgetWithText(OutlinedButton, 'Додати захисну смугу');
       await tester.ensureVisible(add);
       await tester.tap(add);

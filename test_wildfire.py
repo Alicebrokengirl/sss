@@ -25,6 +25,22 @@ class FireTests(unittest.TestCase):
         self.assertAlmostEqual(grid.arrivals[(5, 4)], 50 / 1.5)
         self.assertEqual(grid.arrivals[(3, 4)], 100)
 
+    def test_slope_is_directional_and_bounded(self):
+        heights = {(col, row): col * 50 for col in range(10) for row in range(10)}
+        grid = simulate_fire(self.village | {'elevation_m': heights}, self.conditions, 150)
+        self.assertEqual(grid.arrivals[5, 4], 25)
+        self.assertEqual(grid.arrivals[3, 4], 100)
+        self.assertEqual(grid.arrivals[4, 3], 50)
+
+    def test_terrarium_sampling_across_tile_boundary(self):
+        from geography import LocalFrame
+        from terrain import grid_heights
+        # Four tiles meet at the centre of the equatorial cell.
+        def tile(key):
+            return bytes([128, 10 if key[0] < 2048 else 20, 128]) * 256**2
+        heights = grid_heights(LocalFrame(0, 0, 50, 50), 50, tile)
+        self.assertAlmostEqual(heights[0, 0], 15.5)
+
     def test_buffer_and_time_reserve(self):
         grid = FireGrid(50, 2, 2, {(0, 0): 70, (1, 0): 95})
         self.assertEqual(closure_time(grid, (60, 10), (80, 20), 0, 20), 75)

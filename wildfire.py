@@ -89,6 +89,7 @@ def simulate_fire(village, weather, horizon_s):
     forest_areas = village.get("forest_areas", [{"outer": polygon} for polygon in polygons])
     water_areas = village.get("water_areas", [])
     strips = weather.get("firebreaks", [])
+    elevation = village.get('elevation_m')
     for strip in strips:
         ends = strip.get("ends_xy_m", [])
         if (len(ends) != 2 or any(len(point) != 2 for point in ends)
@@ -141,6 +142,10 @@ def simulate_fire(village, weather, horizon_s):
                 continue
             # Половина переходу в кожному з двох типів покриву.
             step_s = distance * (1 / fuel[cell] + 1 / fuel[candidate]) / 2
+            if elevation:
+                # Exploratory slope sensitivity, bounded to avoid extreme DEM artefacts.
+                grade = (elevation[candidate] - elevation[cell]) / (cell_m * hypot(dx, dy))
+                step_s /= 2 ** max(-1, min(1, grade / .30))
             if strips:
                 step_s *= firebreak_cost(((col + .5) * cell_m, (row + .5) * cell_m),
                                         ((candidate[0] + .5) * cell_m, (candidate[1] + .5) * cell_m), strips)
@@ -205,6 +210,7 @@ def project_closures(village, grid, buffer_m, reserve_s):
              for road in village["roads"]}
     return (
         limits((road["id"], road.get("geometry_xy_m", [xy[key] for key in road["ends"]])) for road in village["roads"]),
-        limits((walkway_id(a, b), roads.get(walkway_id(a, b), [xy[a], xy[b]])) for a, b in village["walkways"]),
+        limits((walkway_id(a, b), village.get("walkway_geometry_xy_m", {}).get(
+            walkway_id(a, b), roads.get(walkway_id(a, b), [xy[a], xy[b]]))) for a, b in village["walkways"]),
         limits((node, [point, point]) for node, point in xy.items()),
     )

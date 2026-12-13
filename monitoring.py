@@ -122,6 +122,8 @@ class FireFeed:
         self.entries = {}
         self.last_attempt = None
         self.lock = Lock()
+        self.refresh_lock = Lock()
+        self.refreshing = False
         if self.cache_file:
             try:
                 cached = json.loads(self.cache_file.read_text(encoding="utf-8"))
@@ -143,35 +145,53 @@ class FireFeed:
             except (OSError, ValueError, TimeoutError):
                 return source_id, None
 
-        pending = [source for source in self.sources if not self.entries.get(source[0], {}).get("fetched_at")
-                   or self.entries[source[0]].get("error")
-                   or (now - parse_time(self.entries[source[0]]["fetched_at"])).total_seconds() >= self.refresh_interval_s]
+        with self.lock:
+            pending = [source for source in self.sources if not self.entries.get(source[0], {}).get("fetched_at")
+                       or self.entries[source[0]].get("error")
+                       or (now - parse_time(self.entries[source[0]]["fetched_at"])).total_seconds() >= self.refresh_interval_s]
         with ThreadPoolExecutor(max_workers=max(1, len(pending))) as pool:
-            for source_id, result in pool.map(download, pending):
+            results = list(pool.map(download, pending))
+        with self.lock:
+            for source_id, result in results:
                 if result is not None:
                     self.entries[source_id] = result
                 else:
                     previous = self.entries.get(source_id, {"fetched_at": None, "records": []})
                     self.entries[source_id] = {**previous, "error": "upstream_unavailable"}
-        self.last_attempt = now
+            self.last_attempt = now
+            entries = self.entries.copy()
         if self.cache_file:
             try:
                 self.cache_file.parent.mkdir(parents=True, exist_ok=True)
                 temporary = self.cache_file.with_suffix(".tmp")
-                temporary.write_text(json.dumps({"version": 1, "entries": self.entries}, ensure_ascii=False), encoding="utf-8")
+                temporary.write_text(json.dumps({"version": 1, "entries": entries}, ensure_ascii=False), encoding="utf-8")
                 temporary.replace(self.cache_file)
             except OSError:
                 pass  # Недоступний диск не повинен приховувати отримані спостереження.
 
-    def snapshot(self):
+    def _refresh_if_due(self):
+        if not self.refresh_lock.acquire(blocking=False):
+            return
+        try:
+            now = self.clock()
+            with self.lock:
+                successes = [parse_time(entry["fetched_at"]) for entry in self.entries.values() if entry.get("fetched_at")]
+                expired = len(successes) < len(self.sources) or any((now - fetched).total_seconds() >= self.refresh_interval_s for fetched in successes)
+                failed = any(entry.get("error") for entry in self.entries.values())
+                retry_allowed = self.last_attempt is None or (now - self.last_attempt).total_seconds() >= 60
+                self.refreshing = (expired or failed) and retry_allowed
+            if self.refreshing:
+                self._refresh(now)
+        finally:
+            with self.lock:
+                self.refreshing = False
+            self.refresh_lock.release()
+
+    def snapshot(self, *, refresh=True):
+        if refresh:
+            self._refresh_if_due()
         with self.lock:
             now = self.clock()
-            successes = [parse_time(entry["fetched_at"]) for entry in self.entries.values() if entry.get("fetched_at")]
-            expired = len(successes) < len(self.sources) or any((now - fetched).total_seconds() >= self.refresh_interval_s for fetched in successes)
-            failed = any(entry.get("error") for entry in self.entries.values())
-            retry_allowed = self.last_attempt is None or (now - self.last_attempt).total_seconds() >= 60
-            if (expired or failed) and retry_allowed:
-                self._refresh(now)
             sources, records = [], []
             for source_id, label, url in self.sources:
                 entry = self.entries.get(source_id, {})
@@ -192,6 +212,7 @@ class FireFeed:
             status = "ready" if ready == len(sources) else "partial" if ready else "stale" if available else "unavailable"
             records.sort(key=lambda point: (point["observed_at"], point["id"]), reverse=True)
             return {"status": status, "generated_at": timestamp(now), "last_attempt_at": timestamp(self.last_attempt) if self.last_attempt else None,
+                    "refreshing": self.refreshing,
                     "window_hours": 24, "refresh_interval_s": self.refresh_interval_s, "sources": sources, "observations": records,
                     "boundary_source": "Ukraine COD-AB / OCHA; simplified offline administrative boundaries",
                     "notice": "Термоточки — супутникові сигнали тепла, не підтверджені пожежі та не точний контур вогню."}

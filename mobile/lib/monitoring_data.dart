@@ -80,6 +80,7 @@ class FeedSnapshot {
   final List<FeedSourceInfo> sources;
   final List<FireObservation> observations;
   final Json? monitor;
+  bool get refreshing => !fromDeviceCache && raw['refreshing'] == true;
 
   DateTime? get fetchedAt {
     final times =
@@ -152,6 +153,8 @@ class PreferencesSnapshotStore implements SnapshotStore {
 }
 
 abstract class MonitoringSource {
+  Future<Json> fireWeather() async => throw StateError('Weather unavailable');
+  Future<Json> trainingState() async => {'enabled': false};
   Future<FeedSnapshot> loadFeed();
   Future<List<PlaceResult>> search(String query);
   Future<Json?> signalHistory() async => null;
@@ -171,6 +174,11 @@ class MonitoringApi extends MonitoringSource {
   final SnapshotStore _store;
   String get _cacheKey => 'fire-feed-v1:${base.origin}${base.path}';
 
+  @override
+  Future<Json> trainingState() => _get('training');
+  @override
+  Future<Json> fireWeather() => _get('fire-weather');
+
   Future<Json> _get(String path, [Map<String, String>? query]) async {
     final url = base.replace(
       pathSegments: [
@@ -183,7 +191,9 @@ class MonitoringApi extends MonitoringSource {
     );
     final response = await _client
         .get(url)
-        .timeout(const Duration(seconds: 28));
+        .timeout(
+          Duration(seconds: path == 'transport' || path == 'training' ? 8 : 28),
+        );
     if (response.statusCode != 200) {
       throw StateError('HTTP ${response.statusCode}');
     }
@@ -196,7 +206,7 @@ class MonitoringApi extends MonitoringSource {
       final snapshot = FeedSnapshot.fromJson(await _get('fire-feed'));
       if (snapshot.status == 'unavailable') {
         final cached = await _cached();
-        if (cached != null) return cached;
+        return cached ?? snapshot;
       }
       try {
         await _store.write(_cacheKey, jsonEncode(snapshot.raw));

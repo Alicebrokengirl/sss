@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from http.server import ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -84,6 +84,29 @@ class MonitoringTests(unittest.TestCase):
         empty = FireFeed(fetch=lambda url: CSV.splitlines()[0] + b"\n", clock=lambda: self.now, sources=self.sources)
         self.assertEqual(empty.snapshot()["status"], "ready")
         self.assertEqual(empty.snapshot()["observations"], [])
+
+    def test_snapshot_can_be_served_without_waiting_for_background_download(self):
+        downloading, release = Event(), Event()
+
+        def fetch(url):
+            downloading.set()
+            if not release.wait(5):
+                raise OSError("Test did not release the upstream")
+            return CSV
+
+        feed = FireFeed(fetch=fetch, clock=lambda: self.now, sources=self.sources)
+        worker = Thread(target=feed.snapshot)
+        worker.start()
+        try:
+            self.assertTrue(downloading.wait(2))
+            cached = feed.snapshot(refresh=False)
+            self.assertTrue(cached["refreshing"])
+            self.assertEqual(cached["status"], "unavailable")
+        finally:
+            release.set()
+            worker.join(timeout=5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(feed.snapshot(refresh=False)["status"], "ready")
 
     def test_search_keeps_ukraine_disambiguation_and_caches(self):
         calls = []

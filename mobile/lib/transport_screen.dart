@@ -1,16 +1,31 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+
+import 'language.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 
 import 'monitoring_widgets.dart' show MonitorColors;
 import 'transport_data.dart';
+import 'transport_summary.dart';
+import 'transport_updates.dart';
 
 class TransportScreen extends StatefulWidget {
-  const TransportScreen({super.key, required this.load});
+  const TransportScreen({super.key, required this.load})
+    : updates = null,
+      selectedTripId = null,
+      onShowPickup = null;
 
-  final Future<TransportBoard> Function() load;
+  const TransportScreen.onMap({
+    super.key,
+    required this.updates,
+    this.selectedTripId,
+    required this.onShowPickup,
+  }) : load = null;
+
+  final Future<TransportBoard> Function()? load;
+  final TransportUpdates? updates;
+  final String? selectedTripId;
+  final ValueChanged<PublishedTrip>? onShowPickup;
 
   @override
   State<TransportScreen> createState() => _TransportScreenState();
@@ -18,53 +33,31 @@ class TransportScreen extends StatefulWidget {
 
 class _TransportScreenState extends State<TransportScreen>
     with WidgetsBindingObserver {
-  TransportBoard? _board;
-  Timer? _expiry;
-  bool _loading = false;
-  bool _failed = false;
+  late final TransportUpdates _updates;
+  bool get _ownsUpdates => widget.updates == null;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _refresh();
+    _updates = widget.updates ?? TransportUpdates(widget.load!);
+    if (_ownsUpdates) {
+      WidgetsBinding.instance.addObserver(this);
+      _updates.setActive(true);
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    _updates.setActive(state == AppLifecycleState.resumed);
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _expiry?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _refresh() async {
-    if (_loading) return;
-    _expiry?.cancel();
-    setState(() {
-      _loading = true;
-      _failed = false;
-      _board = null;
-    });
-    try {
-      final board = await widget.load();
-      if (!mounted) return;
-      setState(() => _board = board);
-      final now = DateTime.now();
-      if (board.statusAt(now) == TransportStatus.current) {
-        _expiry = Timer(board.validUntil!.difference(now), () {
-          if (mounted) setState(() {});
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    if (_ownsUpdates) {
+      WidgetsBinding.instance.removeObserver(this);
+      _updates.dispose();
     }
+    super.dispose();
   }
 
   Future<void> _openSource(Uri uri) async {
@@ -80,23 +73,31 @@ class _TransportScreenState extends State<TransportScreen>
     }
   }
 
-  String _formatTime(DateTime value) =>
-      DateFormat('dd.MM.yyyy · HH:mm', 'uk').format(value.toLocal());
-
   @override
-  Widget build(BuildContext context) {
-    final board = _board;
-    final status = board?.statusAt(DateTime.now());
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _updates,
+    builder: (context, _) => _buildBoard(context),
+  );
+
+  Widget _buildBoard(BuildContext context) {
+    final board = _updates.board;
+    final status = _updates.status;
+    final active = _updates.activePickups.map((trip) => trip.id).toSet();
+    final trips = _updates.trips;
+    final selected = trips
+        .where((trip) => trip.id == widget.selectedTripId)
+        .firstOrNull;
+    final visible = [?selected, ...trips.where((trip) => trip != selected)];
     final typography = Theme.of(context).textTheme;
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
-        title: const Text('Рейси громади'),
+        title: Text(context.tr('Рейси громади', 'Community buses')),
         actions: [
           IconButton(
-            onPressed: _loading ? null : _refresh,
-            tooltip: 'Оновити рейси',
+            onPressed: _updates.loading ? null : _updates.refresh,
+            tooltip: context.tr('Оновити рейси', 'Refresh timetable'),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -108,30 +109,78 @@ class _TransportScreenState extends State<TransportScreen>
             child: ListView(
               padding: const EdgeInsets.all(18),
               children: [
-                Text('Евакуаційні автобуси', style: typography.headlineSmall),
-                const SizedBox(height: 8),
-                const Text(
-                  'Розклад і стан рейсів за повідомленням громади або перевізника. '
-                  'Перед виїздом перевірте останнє повідомлення джерела.',
+                Text(
+                  context.tr('Евакуаційні автобуси', 'Evacuation buses'),
+                  style: typography.headlineSmall,
                 ),
+                const SizedBox(height: 8),
+                if (board?.isDemo == true)
+                  Text(
+                    context.tr(
+                      'Навчальний пілот · умовні рейси',
+                      'Training pilot · simulated trips',
+                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  )
+                else
+                  Text(
+                    context.tr(
+                      'Розклад і стан рейсів за повідомленням громади або перевізника. '
+                          'Перед виїздом перевірте останнє повідомлення джерела.',
+                      'Timetable and service status from the community or carrier. Check the latest announcement before travelling.',
+                    ),
+                  ),
                 const SizedBox(height: 18),
-                if (_loading)
-                  const LinearProgressIndicator(
-                    semanticsLabel: 'Завантаження рейсів',
+                if (_updates.loading)
+                  LinearProgressIndicator(
+                    semanticsLabel: context.tr(
+                      'Завантаження рейсів',
+                      'Loading trips…',
+                    ),
+                  ),
+                if (status == TransportStatus.unavailable)
+                  Text(
+                    context.tr(
+                      'Не вдалося перевірити актуальність розкладу. Посадки приховано до оновлення.',
+                      'Cannot verify timetable. Pickups hidden until refreshed.',
+                    ),
                   )
-                else if (_failed || status == TransportStatus.unavailable)
-                  const Text('Не вдалося отримати дані про рейси.')
                 else if (status == TransportStatus.notConfigured)
-                  const Text('Офіційне джерело рейсів ще не підключено.')
-                else if (status == TransportStatus.stale)
-                  const Text(
-                    'Термін дії публікації минув. Рейси приховано до оновлення.',
+                  Text(
+                    context.tr(
+                      'Офіційне джерело рейсів ще не підключено.',
+                      'No official timetable source connected.',
+                    ),
                   )
-                else if (status == TransportStatus.current &&
-                    board!.trips.isEmpty)
-                  const Text('У поточній публікації немає рейсів.'),
-                if (!_loading &&
-                    (status != TransportStatus.current || board!.trips.isEmpty))
+                else if (status == TransportStatus.stale)
+                  Text(
+                    context.tr(
+                      'Термін дії публікації минув. Рейси приховано до оновлення.',
+                      'Timetable expired. Trips hidden until refreshed.',
+                    ),
+                  )
+                else if (status == TransportStatus.current && trips.isEmpty)
+                  Text(
+                    context.tr(
+                      'У поточній публікації немає рейсів.',
+                      'No trips are listed.',
+                    ),
+                  ),
+                if (_updates.lastCheckedAt case final DateTime time)
+                  Text(
+                    '${context.tr('Остання успішна перевірка API', 'Last successful check')}: ${transportClock(time)}.',
+                  ),
+                if (status == TransportStatus.current &&
+                    widget.selectedTripId != null &&
+                    selected == null &&
+                    trips.isNotEmpty)
+                  Text(
+                    context.tr(
+                      'Вибраного рейсу більше немає в публікації.',
+                      'The selected trip is no longer listed.',
+                    ),
+                  ),
+                if (!_updates.loading && trips.isEmpty)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Padding(
@@ -139,7 +188,14 @@ class _TransportScreenState extends State<TransportScreen>
                       child: OutlinedButton.icon(
                         onPressed: () => Navigator.of(context).pop(),
                         icon: const Icon(Icons.route_outlined),
-                        label: const Text('До моделі евакуації'),
+                        label: Text(
+                          widget.onShowPickup == null
+                              ? context.tr(
+                                  'До моделі евакуації',
+                                  'Evacuation model',
+                                )
+                              : context.tr('До карти пожеж', 'Back to map'),
+                        ),
                       ),
                     ),
                   ),
@@ -147,55 +203,105 @@ class _TransportScreenState extends State<TransportScreen>
                     case final PublishedTransportSource source) ...[
                   const SizedBox(height: 12),
                   Text(
-                    'Джерело: ${source.name}',
+                    '${context.tr('Джерело', 'Source')}: ${source.name}',
                     style: typography.titleMedium,
                   ),
-                  Text('Опубліковано: ${_formatTime(board!.publishedAt!)}'),
                   Text(
-                    'Дійсно до: ${_formatTime(board.validUntil!)}. Час пристрою.',
+                    '${context.tr('Опубліковано', 'Published')}: ${transportClock(board!.publishedAt!)}',
                   ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.open_in_new),
-                      onPressed: () => _openSource(source.url),
-                      label: const Text('Відкрити джерело'),
+                  Text(
+                    context.tr(
+                      'Дійсно до: ${transportClock(board.validUntil!)}. Місцевий час пристрою.',
+                      'Valid until ${transportClock(board.validUntil!)} · device time.',
                     ),
                   ),
-                ],
-                if (status == TransportStatus.current)
-                  for (final trip in board!.trips)
-                    Card(
-                      margin: const EdgeInsets.only(top: 10),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${trip.locality} → ${trip.destination}',
-                              style: typography.titleMedium,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              trip.status.label,
-                              style: typography.labelLarge?.copyWith(
-                                color: MonitorColors.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text('Посадка: ${trip.pickupName}'),
-                            Text(trip.pickupAddress),
-                            Text(
-                              'За розкладом: ${_formatTime(trip.scheduledDeparture)}',
-                            ),
-                            if (trip.estimatedDeparture
-                                case final DateTime estimate)
-                              Text('Оновлений час: ${_formatTime(estimate)}'),
-                          ],
+                  if (board.isDemo == false)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.open_in_new),
+                        onPressed: () => _openSource(source.url),
+                        label: Text(
+                          context.tr('Відкрити джерело', 'Open source'),
                         ),
                       ),
                     ),
+                ],
+                for (final trip in visible)
+                  Card(
+                    key: ValueKey('published-trip-${trip.id}'),
+                    margin: const EdgeInsets.only(top: 10),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${trip.locality} → ${trip.destination}',
+                            style: typography.titleMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            trip.departureTimePassed(_updates.now)
+                                ? context.tr(
+                                    'Час відправлення минув · фактичний виїзд не підтверджено',
+                                    'Departure time passed · actual departure unconfirmed',
+                                  )
+                                : context.tr(
+                                    trip.status.label,
+                                    trip.status.name,
+                                  ),
+                            style: typography.labelLarge?.copyWith(
+                              color: MonitorColors.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${context.tr('Посадка', 'Pickup')}: ${trip.pickupName}',
+                          ),
+                          Text(trip.pickupAddress),
+                          Text(
+                            '${context.tr('За розкладом', 'Scheduled')}: ${transportClock(trip.scheduledDeparture)}',
+                          ),
+                          if (trip.estimatedDeparture
+                              case final DateTime estimate)
+                            Text(
+                              '${context.tr('Оновлений час', 'Updated')}: ${transportClock(estimate)}',
+                            ),
+                          if (!active.contains(trip.id) &&
+                              trip.status == TransportTripStatus.delayed &&
+                              trip.estimatedDeparture == null)
+                            Text(
+                              context.tr(
+                                'Новий час виїзду не опубліковано.',
+                                'New departure time pending.',
+                              ),
+                            ),
+                          if (trip.pickupPoint == null &&
+                              (trip.status == TransportTripStatus.scheduled ||
+                                  trip.status == TransportTripStatus.delayed))
+                            Text(
+                              context.tr(
+                                'Публікатор не додав координати посадки.',
+                                'No pickup coordinates provided.',
+                              ),
+                            ),
+                          if (widget.onShowPickup != null &&
+                              active.contains(trip.id))
+                            TextButton.icon(
+                              onPressed: () => widget.onShowPickup!(trip),
+                              icon: const Icon(Icons.location_on_outlined),
+                              label: Text(
+                                context.tr(
+                                  'Показати посадку на карті',
+                                  'Show pickup on map',
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

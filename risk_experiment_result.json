@@ -1,0 +1,1440 @@
+{
+  "source": "https://doi.org/10.24432/C5KW4N",
+  "sha256": "3be9ea1575c093cf6bfa7b56110cedc827aa8ca7953bf571530f8cd9990e0a0c",
+  "features": [
+    "temperature_c",
+    "humidity_pct",
+    "wind_kmh",
+    "rain_mm"
+  ],
+  "means": [
+    33.13186813186813,
+    60.36813186813187,
+    15.538461538461538,
+    0.5357142857142857
+  ],
+  "scales": [
+    3.280675323164026,
+    14.53195326653828,
+    2.4101784727481763,
+    1.4580165986311098
+  ],
+  "weights_with_intercept": [
+    0.596161808379822,
+    0.7786253541231952,
+    -0.2597471465723153,
+    0.3405608964783657,
+    -0.8719257465554063
+  ],
+  "train": 182,
+  "test": 60,
+  "positives": 23,
+  "logistic": {
+    "correct": 42,
+    "missed": 11,
+    "false_alarms": 7,
+    "accuracy": 0.7,
+    "balanced_accuracy": 0.6663
+  },
+  "persistence": {
+    "correct": 43,
+    "missed": 8,
+    "false_alarms": 9,
+    "accuracy": 0.7167,
+    "balanced_accuracy": 0.7045
+  },
+  "cases": [
+    {
+      "region": "Bejaia",
+      "day": "2012-09-01",
+      "previous_weather": [
+        28.0,
+        80.0,
+        21.0,
+        16.8
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.0
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-02",
+      "previous_weather": [
+        25.0,
+        76.0,
+        17.0,
+        7.2
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.0045
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-03",
+      "previous_weather": [
+        22.0,
+        86.0,
+        15.0,
+        10.1
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.0002
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-04",
+      "previous_weather": [
+        25.0,
+        78.0,
+        15.0,
+        3.8
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.0247
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-05",
+      "previous_weather": [
+        29.0,
+        73.0,
+        17.0,
+        0.1
+      ],
+      "previous_label": 0,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.4643
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-06",
+      "previous_weather": [
+        29.0,
+        75.0,
+        16.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.4353
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-07",
+      "previous_weather": [
+        29.0,
+        74.0,
+        19.0,
+        0.1
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 1,
+      "score": 0.5303
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-08",
+      "previous_weather": [
+        31.0,
+        71.0,
+        17.0,
+        0.3
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 1,
+      "score": 0.5616
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-09",
+      "previous_weather": [
+        30.0,
+        73.0,
+        17.0,
+        0.9
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.4051
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-10",
+      "previous_weather": [
+        30.0,
+        77.0,
+        15.0,
+        1.0
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.3104
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-11",
+      "previous_weather": [
+        33.0,
+        73.0,
+        12.0,
+        1.8
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.2856
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-12",
+      "previous_weather": [
+        30.0,
+        77.0,
+        21.0,
+        1.8
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.3944
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-13",
+      "previous_weather": [
+        29.0,
+        88.0,
+        13.0,
+        0.0
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.2856
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-14",
+      "previous_weather": [
+        25.0,
+        86.0,
+        21.0,
+        4.6
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.0307
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-15",
+      "previous_weather": [
+        22.0,
+        76.0,
+        26.0,
+        8.3
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.0041
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-16",
+      "previous_weather": [
+        24.0,
+        82.0,
+        15.0,
+        0.4
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.1243
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-17",
+      "previous_weather": [
+        30.0,
+        65.0,
+        14.0,
+        0.0
+      ],
+      "previous_label": 0,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.4683
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-18",
+      "previous_weather": [
+        31.0,
+        52.0,
+        14.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.5849
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-19",
+      "previous_weather": [
+        32.0,
+        49.0,
+        11.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.5523
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-20",
+      "previous_weather": [
+        29.0,
+        57.0,
+        14.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.4449
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-21",
+      "previous_weather": [
+        28.0,
+        84.0,
+        18.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.4071
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-22",
+      "previous_weather": [
+        31.0,
+        55.0,
+        11.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.4664
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-23",
+      "previous_weather": [
+        31.0,
+        50.0,
+        19.0,
+        0.6
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 1,
+      "score": 0.674
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-24",
+      "previous_weather": [
+        32.0,
+        54.0,
+        11.0,
+        0.5
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.4555
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-25",
+      "previous_weather": [
+        29.0,
+        65.0,
+        19.0,
+        0.6
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.4959
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-26",
+      "previous_weather": [
+        26.0,
+        81.0,
+        21.0,
+        5.8
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.021
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-27",
+      "previous_weather": [
+        31.0,
+        54.0,
+        11.0,
+        0.0
+      ],
+      "previous_label": 0,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.4708
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-28",
+      "previous_weather": [
+        31.0,
+        66.0,
+        11.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.4179
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-29",
+      "previous_weather": [
+        32.0,
+        47.0,
+        14.0,
+        0.7
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 1,
+      "score": 0.5624
+    },
+    {
+      "region": "Bejaia",
+      "day": "2012-09-30",
+      "previous_weather": [
+        26.0,
+        80.0,
+        16.0,
+        1.8
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.1054
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-01",
+      "previous_weather": [
+        30.0,
+        59.0,
+        19.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 0,
+      "predicted": 1,
+      "score": 0.6653
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-02",
+      "previous_weather": [
+        29.0,
+        86.0,
+        16.0,
+        0.0
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.3877
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-03",
+      "previous_weather": [
+        28.0,
+        67.0,
+        19.0,
+        0.0
+      ],
+      "previous_label": 0,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.5173
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-04",
+      "previous_weather": [
+        28.0,
+        75.0,
+        16.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.3781
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-05",
+      "previous_weather": [
+        30.0,
+        66.0,
+        15.0,
+        0.2
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.4693
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-06",
+      "previous_weather": [
+        30.0,
+        58.0,
+        12.0,
+        4.1
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.0609
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-07",
+      "previous_weather": [
+        34.0,
+        71.0,
+        14.0,
+        6.5
+      ],
+      "previous_label": 0,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.0402
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-08",
+      "previous_weather": [
+        31.0,
+        62.0,
+        15.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.5757
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-09",
+      "previous_weather": [
+        30.0,
+        88.0,
+        14.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.3686
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-10",
+      "previous_weather": [
+        30.0,
+        80.0,
+        15.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.4369
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-11",
+      "previous_weather": [
+        29.0,
+        74.0,
+        15.0,
+        1.1
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.2608
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-12",
+      "previous_weather": [
+        30.0,
+        73.0,
+        14.0,
+        0.0
+      ],
+      "previous_label": 0,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.4329
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-13",
+      "previous_weather": [
+        31.0,
+        72.0,
+        14.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.4963
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-14",
+      "previous_weather": [
+        29.0,
+        49.0,
+        19.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.6521
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-15",
+      "previous_weather": [
+        28.0,
+        81.0,
+        15.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.3216
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-16",
+      "previous_weather": [
+        32.0,
+        51.0,
+        13.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.6122
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-17",
+      "previous_weather": [
+        33.0,
+        26.0,
+        13.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.7578
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-18",
+      "previous_weather": [
+        34.0,
+        44.0,
+        12.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.7141
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-19",
+      "previous_weather": [
+        36.0,
+        33.0,
+        13.0,
+        0.1
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.8413
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-20",
+      "previous_weather": [
+        29.0,
+        41.0,
+        8.0,
+        0.1
+      ],
+      "previous_label": 1,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.3009
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-21",
+      "previous_weather": [
+        34.0,
+        58.0,
+        13.0,
+        0.2
+      ],
+      "previous_label": 0,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.6652
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-22",
+      "previous_weather": [
+        35.0,
+        34.0,
+        17.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.8847
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-23",
+      "previous_weather": [
+        33.0,
+        64.0,
+        13.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 1,
+      "predicted": 1,
+      "score": 0.6134
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-24",
+      "previous_weather": [
+        35.0,
+        56.0,
+        14.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 0,
+      "predicted": 1,
+      "score": 0.7722
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-25",
+      "previous_weather": [
+        26.0,
+        49.0,
+        6.0,
+        2.0
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.0424
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-26",
+      "previous_weather": [
+        28.0,
+        70.0,
+        15.0,
+        0.0
+      ],
+      "previous_label": 0,
+      "observed": 1,
+      "predicted": 0,
+      "score": 0.3659
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-27",
+      "previous_weather": [
+        30.0,
+        65.0,
+        14.0,
+        0.0
+      ],
+      "previous_label": 1,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.4683
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-28",
+      "previous_weather": [
+        28.0,
+        87.0,
+        15.0,
+        4.4
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.0297
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-29",
+      "previous_weather": [
+        27.0,
+        87.0,
+        29.0,
+        0.5
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 1,
+      "score": 0.643
+    },
+    {
+      "region": "Sidi-Bel Abbes",
+      "day": "2012-09-30",
+      "previous_weather": [
+        24.0,
+        54.0,
+        18.0,
+        0.1
+      ],
+      "previous_label": 0,
+      "observed": 0,
+      "predicted": 0,
+      "score": 0.2997
+    }
+  ],
+  "transitions": {
+    "source": "https://doi.org/10.24432/C5KW4N",
+    "sha256": "3be9ea1575c093cf6bfa7b56110cedc827aa8ca7953bf571530f8cd9990e0a0c",
+    "features": [
+      "temperature_c",
+      "humidity_pct",
+      "wind_kmh",
+      "rain_mm"
+    ],
+    "means": [
+      31.0,
+      68.22058823529412,
+      15.441176470588236,
+      1.2397058823529412
+    ],
+    "scales": [
+      3.0678599553894816,
+      12.436716972969352,
+      2.7779719270866763,
+      2.0759221697046546
+    ],
+    "weights_with_intercept": [
+      -0.9548687284109207,
+      0.20850346548078483,
+      -0.34014131796077024,
+      0.28311569474862497,
+      -1.0935554737321762
+    ],
+    "train": 68,
+    "test": 36,
+    "positives": 8,
+    "logistic": {
+      "correct": 26,
+      "missed": 8,
+      "false_alarms": 2,
+      "accuracy": 0.7222,
+      "balanced_accuracy": 0.4643
+    },
+    "persistence": {
+      "correct": 28,
+      "missed": 8,
+      "false_alarms": 0,
+      "accuracy": 0.7778,
+      "balanced_accuracy": 0.5
+    },
+    "cases": [
+      {
+        "region": "Bejaia",
+        "day": "2012-09-01",
+        "previous_weather": [
+          28.0,
+          80.0,
+          21.0,
+          16.8
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.0001
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-02",
+        "previous_weather": [
+          25.0,
+          76.0,
+          17.0,
+          7.2
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.0104
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-03",
+        "previous_weather": [
+          22.0,
+          86.0,
+          15.0,
+          10.1
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.0012
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-04",
+        "previous_weather": [
+          25.0,
+          78.0,
+          15.0,
+          3.8
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.0464
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-05",
+        "previous_weather": [
+          29.0,
+          73.0,
+          17.0,
+          0.1
+        ],
+        "previous_label": 0,
+        "observed": 1,
+        "predicted": 0,
+        "score": 0.3864
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-07",
+        "previous_weather": [
+          29.0,
+          74.0,
+          19.0,
+          0.1
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.429
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-08",
+        "previous_weather": [
+          31.0,
+          71.0,
+          17.0,
+          0.3
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.4069
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-09",
+        "previous_weather": [
+          30.0,
+          73.0,
+          17.0,
+          0.9
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.3067
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-10",
+        "previous_weather": [
+          30.0,
+          77.0,
+          15.0,
+          1.0
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.2348
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-11",
+        "previous_weather": [
+          33.0,
+          73.0,
+          12.0,
+          1.8
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.1686
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-12",
+        "previous_weather": [
+          30.0,
+          77.0,
+          21.0,
+          1.8
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.2706
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-13",
+        "previous_weather": [
+          29.0,
+          88.0,
+          13.0,
+          0.0
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.2266
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-14",
+        "previous_weather": [
+          25.0,
+          86.0,
+          21.0,
+          4.6
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.0451
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-15",
+        "previous_weather": [
+          22.0,
+          76.0,
+          26.0,
+          8.3
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.0119
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-16",
+        "previous_weather": [
+          24.0,
+          82.0,
+          15.0,
+          0.4
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.1962
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-17",
+        "previous_weather": [
+          30.0,
+          65.0,
+          14.0,
+          0.0
+        ],
+        "previous_label": 0,
+        "observed": 1,
+        "predicted": 0,
+        "score": 0.3945
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-23",
+        "previous_weather": [
+          31.0,
+          50.0,
+          19.0,
+          0.6
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 1,
+        "score": 0.5605
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-24",
+        "previous_weather": [
+          32.0,
+          54.0,
+          11.0,
+          0.5
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.3633
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-25",
+        "previous_weather": [
+          29.0,
+          65.0,
+          19.0,
+          0.6
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.4248
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-26",
+        "previous_weather": [
+          26.0,
+          81.0,
+          21.0,
+          5.8
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.0299
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-27",
+        "previous_weather": [
+          31.0,
+          54.0,
+          11.0,
+          0.0
+        ],
+        "previous_label": 0,
+        "observed": 1,
+        "predicted": 0,
+        "score": 0.4096
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-29",
+        "previous_weather": [
+          32.0,
+          47.0,
+          14.0,
+          0.7
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.4578
+      },
+      {
+        "region": "Bejaia",
+        "day": "2012-09-30",
+        "previous_weather": [
+          26.0,
+          80.0,
+          16.0,
+          1.8
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.1353
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-02",
+        "previous_weather": [
+          29.0,
+          86.0,
+          16.0,
+          0.0
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.2959
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-03",
+        "previous_weather": [
+          28.0,
+          67.0,
+          19.0,
+          0.0
+        ],
+        "previous_label": 0,
+        "observed": 1,
+        "predicted": 0,
+        "score": 0.4726
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-05",
+        "previous_weather": [
+          30.0,
+          66.0,
+          15.0,
+          0.2
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.3871
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-06",
+        "previous_weather": [
+          30.0,
+          58.0,
+          12.0,
+          4.1
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.0691
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-07",
+        "previous_weather": [
+          34.0,
+          71.0,
+          14.0,
+          6.5
+        ],
+        "previous_label": 0,
+        "observed": 1,
+        "predicted": 0,
+        "score": 0.0231
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-11",
+        "previous_weather": [
+          29.0,
+          74.0,
+          15.0,
+          1.1
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.2279
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-12",
+        "previous_weather": [
+          30.0,
+          73.0,
+          14.0,
+          0.0
+        ],
+        "previous_label": 0,
+        "observed": 1,
+        "predicted": 0,
+        "score": 0.3436
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-21",
+        "previous_weather": [
+          34.0,
+          58.0,
+          13.0,
+          0.2
+        ],
+        "previous_label": 0,
+        "observed": 1,
+        "predicted": 0,
+        "score": 0.457
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-25",
+        "previous_weather": [
+          26.0,
+          49.0,
+          6.0,
+          2.0
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.1061
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-26",
+        "previous_weather": [
+          28.0,
+          70.0,
+          15.0,
+          0.0
+        ],
+        "previous_label": 0,
+        "observed": 1,
+        "predicted": 0,
+        "score": 0.3545
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-28",
+        "previous_weather": [
+          28.0,
+          87.0,
+          15.0,
+          4.4
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.0329
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-29",
+        "previous_weather": [
+          27.0,
+          87.0,
+          29.0,
+          0.5
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 1,
+        "score": 0.5078
+      },
+      {
+        "region": "Sidi-Bel Abbes",
+        "day": "2012-09-30",
+        "previous_weather": [
+          24.0,
+          54.0,
+          18.0,
+          0.1
+        ],
+        "previous_label": 0,
+        "observed": 0,
+        "predicted": 0,
+        "score": 0.455
+      }
+    ]
+  }
+}

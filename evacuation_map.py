@@ -2,7 +2,7 @@
 
 from math import dist
 
-from evacuation import Hazard, compare, ranking
+from evacuation import Hazard, compare, earliest_closures, ranking
 from geography import LocalFrame
 from import_geography import SITES
 from wildfire import project_closures
@@ -48,16 +48,18 @@ def evacuation_graph(sites, site, frame, seed, buffer_m):
     return None
 
 
-def evacuation_plan(graph, frame, grid, horizon, conditions):
+def evacuation_plan(graph, frame, grid, horizon, conditions, unavailable_reason=None):
     if graph is None:
         return {
             "status": "unavailable",
-            "message": "Ділянка не покриває підготовленого графа евакуації. "
+            "message": unavailable_reason or "Ділянка не покриває підготовленого графа евакуації. "
                        "Пілотні місцевості: Наталине та Маяки. Для іншої точки потрібні дані громади.",
         }
     key, village, traffic = graph
     buffer_m, reserve_s = conditions["buffer_m"], conditions["reserve_s"]
-    hazard = Hazard(horizon, *project_closures(village, grid, buffer_m, reserve_s))
+    road, walk, nodes = project_closures(village, grid, buffer_m, reserve_s)
+    hazard = Hazard(horizon, earliest_closures(road, village.get("declared_road_closures", {})),
+                    earliest_closures(walk, village.get("declared_walkway_closures", {})), nodes)
     result = compare(village, hazard, traffic)
     nodes = village["nodes"]
     roads = {road["id"]: road for road in village["roads"]}
@@ -88,6 +90,8 @@ def evacuation_plan(graph, frame, grid, horizon, conditions):
             "trips": [
                 {"people": sum(trip["boarded"].values()), "pickup_arrival_s": trip["pickup_arrival_s"],
                  "departure_s": trip["departure_s"], "arrival_s": trip["arrival_s"],
+                 "legs": [{"start": leg["entered_s"], "end": leg["exited_s"], "points": route([leg])}
+                          for leg in (*trip["inbound"], *trip["outbound"])],
                  "inbound": route(trip["inbound"]), "outbound": route(trip["outbound"])}
                 for trip in plan["trips"]
             ],
@@ -95,7 +99,8 @@ def evacuation_plan(graph, frame, grid, horizon, conditions):
     refuge_available = hazard.at_node(village["refuge"], horizon)
     return {
         "status": "ready" if result["recommended"] else "no_feasible_plan",
-        "site": key, "name": village["name"], "data_status": "pilot_assumptions",
+        "site": key, "name": village["name"], "data_status": "community_publication" if "source_url" in village else "training_assumptions",
+        "source_url": village.get("source_url"), "source_checked_at": village.get("checked_at"),
         "refuge": place(village["refuge"]), "refuge_available": refuge_available,
         "total": sum(group["people"] for group in village["groups"]), "bus_seats": village["bus"]["seats"],
         "recommended": result["recommended"], "nearest": result["nearest"], "plans": plans,
