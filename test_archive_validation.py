@@ -1,10 +1,17 @@
 import unittest
 
-from archive_validation import metrics, observation_time, raster
+from archive_validation import growth_projection, metrics, observation_time, raster
 from geography import LocalFrame
 
 
 class ArchiveValidationTests(unittest.TestCase):
+    def test_growth_uses_common_history_and_earliest_reachable_cells(self):
+        history = set(range(10))
+        current = {0, 1, 2, 99}
+        arrivals = {0: 0, 3: 15, 4: 3, 5: 6, 100: 1}
+        self.assertEqual(growth_projection({0}, current, history, 20, 10, arrivals), current | {4})
+        self.assertEqual(growth_projection({0, 1, 2, 3}, current, history, 20, 10, arrivals), current)
+
     def test_raster_respects_holes_and_area_units(self):
         frame = LocalFrame(50, 30, 100, 100)
         outer = [frame.unproject(x, y) for x, y in ((0, 0), (100, 0), (100, 100), (0, 100), (0, 0))]

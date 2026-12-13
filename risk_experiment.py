@@ -76,8 +76,25 @@ def metrics(truth, predictions):
             'balanced_accuracy': round((tp/positives + tn/(len(truth)-positives))/2, 4)}
 
 
+def select_threshold(train):
+    """Select by August balanced accuracy; prefer the nearest to 0.50 on ties."""
+    split = date(2012, 8, 1)
+    early = [r for r in train if r[1] < split]
+    validation = [r for r in train if split <= r[1] < CUTOFF]
+    weights, _, _, standardize = fit(early)
+    scores = [probability(weights, standardize(r[2])) for r in validation]
+    truth = [r[-1] for r in validation]
+
+    def rank(percent):
+        result = metrics(truth, [int(p >= percent / 100) for p in scores])
+        return result['balanced_accuracy'], -abs(percent - 50), percent
+
+    return max(range(5, 100, 5), key=rank) / 100
+
+
 def evaluate(rows):
     train = [row for row in rows if row[1] < CUTOFF]
+    threshold = select_threshold(train)
     test = [row for row in rows if row[1] >= CUTOFF]
     weights, means, scales, standardize = fit(train)
     scores = [probability(weights, standardize(row[2])) for row in test]
@@ -87,6 +104,8 @@ def evaluate(rows):
             'features': ['temperature_c', 'humidity_pct', 'wind_kmh', 'rain_mm'],
             'means': means, 'scales': scales, 'weights_with_intercept': weights,
             'train': len(train), 'test': len(test), 'positives': sum(truth),
+            'august_threshold': threshold,
+            'august_selected': metrics(truth, [int(p >= threshold) for p in scores]),
             'logistic': metrics(truth, predicted), 'persistence': metrics(truth, [row[3] for row in test]),
             'cases': [{'region': row[0], 'day': row[1].isoformat(), 'previous_weather': row[2],
                        'previous_label': row[3], 'observed': row[-1], 'predicted': y, 'score': round(p, 4)}
@@ -105,7 +124,7 @@ def main():
     report['transitions'] = evaluate([row for row in rows if row[3] == 0])
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
     for subset in (report, report['transitions']):
-        print({k: subset[k] for k in ('train', 'test', 'positives', 'logistic', 'persistence')})
+        print({k: subset[k] for k in ('train', 'test', 'positives', 'logistic', 'august_threshold', 'august_selected', 'persistence')})
 
 
 if __name__ == '__main__':

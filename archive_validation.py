@@ -148,6 +148,15 @@ def weather_for(moment, frame, directory):
     return {**parse_weather(json.loads(raw), moment), "url": url, "sha256": hashlib.sha256(raw).hexdigest()}
 
 
+def growth_projection(previous, current, history_domain, elapsed, horizon, arrivals):
+    """Limit expansion to the previous net growth rate; never use the next observation."""
+    change = len(current & history_domain) - len(previous & history_domain)
+    budget = round(max(0, change) * horizon / elapsed)
+    candidates = sorted((time, point) for point, time in arrivals.items()
+                        if point not in current and point in history_domain and time <= horizon)
+    return current.union(point for _, point in candidates[:budget])
+
+
 def validate(products, directory, cell=200):
     initial = products[0]
     coordinates = [point for polygon in polygons(initial["layers"]["areaOfInterestA"]) for ring in polygon for point in ring]
@@ -164,7 +173,7 @@ def validate(products, directory, cell=200):
     cover = {**{point: "forest" for point in forest}, **{point: "water" for point in water}}
     village = {"width_m": width, "height_m": height, "forest_outline": [], "landcover_cells": cover}
     reports = []
-    for before, after in zip(products, products[1:]):
+    for index, (before, after) in enumerate(zip(products, products[1:])):
         start, _ = observation_time(before)
         end, _ = observation_time(after)
         horizon = int((end - start).total_seconds())
@@ -181,7 +190,8 @@ def validate(products, directory, cell=200):
                       "initial_cells": sorted(initial_mask - water), "ignition_s": 0,
                       "wind_toward_deg": weather["wind_toward_deg"], "wind_effect": .42,
                       "forest_m_per_s": .25, "open_m_per_s": .13, "dryness_factor": .92}
-        directional = set(simulate_fire(village, conditions, horizon).arrivals) | initial_mask
+        arrivals = simulate_fire(village, conditions, horizon).arrivals
+        directional = set(arrivals) | initial_mask
         isotropic = set(simulate_fire(village, conditions | {"wind_effect": 0}, horizon).arrivals) | initial_mask
         reports.append({"start_at": timestamp(start), "end_at": timestamp(end), "horizon_s": horizon,
             "initial_product": before["product"], "held_out_product": after["product"],
@@ -189,10 +199,18 @@ def validate(products, directory, cell=200):
             "directional": metrics(directional, target_mask, domain, cell),
             "isotropic": metrics(isotropic, target_mask, domain, cell),
             "persistence": metrics(initial_mask, target_mask, domain, cell)})
+        if index:
+            prior = products[index - 1]
+            elapsed = int((start - observation_time(prior)[0]).total_seconds())
+            past = raster(prior['layers']['observedEventA'], frame, cell)
+            history_domain = analysed_mask(prior, frame, cell) & analysed_mask(before, frame, cell)
+            projection = growth_projection(past, initial_mask, history_domain, elapsed, horizon, arrivals)
+            reports[-1]['growth_limited'] = metrics(projection, target_mask, domain, cell)
+            reports[-1]['growth_only'] = metrics(projection - initial_mask, target_mask - initial_mask, domain, cell)
     return {"case": "EMSR435 · Чорнобиль, квітень 2020", "status": "retrospective_benchmark_not_operational_validation",
         "cell_m": cell, "products": [{key: product[key] for key in ("product", "url", "sha256")} for product in products],
         "intervals": reports, "caveats": [
-            "Пізніші контури використано тільки для оцінки, не як початковий стан або для підбору коефіцієнтів.",
+            "Для кожного прогнозу використано лише поточний і попередні контури. Експеримент з обмеженням приросту запропоновано після перегляду початкових результатів; потрібна незалежна перевірка.",
             "Це ретроспективний дослід: векторні контури й ERA5 були підготовлені після моменту знімка; це не доказ доступності даних у той час.",
             "У цій пожежі виконувалося гасіння. Модель без гасіння не відтворює дії служб.",
             "Напрямок вітру зафіксовано за першою годиною на інтервал 24–48 годин; це грубе спрощення.",
@@ -207,7 +225,9 @@ def markdown(result):
              f'Растрова оцінка на клітинці {result["cell_m"]} м. Коефіцієнти не підбиралися за контрольними контурами.', "",
              "| Інтервал спостережень UTC | Модель | IoU | Precision | Recall | Прогноз, га | Спостережено, га |", "|---|---|---:|---:|---:|---:|---:|"]
     for interval in result["intervals"]:
-        for key, label in (("directional", "Зі сталим вітром"), ("isotropic", "Без напрямного ефекту"), ("persistence", "Без нового поширення")):
+        for key, label in (("directional", "Зі сталим вітром"), ("isotropic", "Без напрямного ефекту"), ("persistence", "Без нового поширення"), ("growth_limited", "За попереднім темпом приросту"), ("growth_only", "Лише нові клітинки · окрема метрика")):
+            if key not in interval:
+                continue
             values = interval[key]
             format_value = lambda value: "—" if value is None else f"{value:.3f}"
             lines.append(f'| {interval["start_at"]} → {interval["end_at"]} | {label} | '

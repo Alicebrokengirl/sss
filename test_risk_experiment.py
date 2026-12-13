@@ -2,10 +2,17 @@ import json
 import unittest
 from datetime import date
 
-from risk_experiment import REPORT, examples, metrics
+from risk_experiment import REPORT, examples, metrics, select_threshold
 
 
 class RiskExperimentTests(unittest.TestCase):
+    def test_september_labels_cannot_change_threshold_selection(self):
+        rows = [('site', date(2012, month, day), (day, 50, 12, 1), 0, int(day > 5))
+                for month in (7, 8) for day in range(1, 11)]
+        held_out = [('site', date(2012, 9, day), (day, 50, 12, 1), 0, int(day <= 5))
+                    for day in range(1, 11)]
+        self.assertEqual(select_threshold(rows), select_threshold(rows + held_out))
+
     def test_pairs_never_cross_dates_or_regions(self):
         raw = (b'Bejaia Region Dataset\n31,08,2012,29,50,12,0,not fire\n'
                b'01,09,2012,31,41,9,0,fire\n03,09,2012,25,41,9,0,fire\n'

@@ -29,6 +29,14 @@
   "train": 182,
   "test": 60,
   "positives": 23,
+  "august_threshold": 0.85,
+  "august_selected": {
+    "correct": 38,
+    "missed": 22,
+    "false_alarms": 0,
+    "accuracy": 0.6333,
+    "balanced_accuracy": 0.5217
+  },
   "logistic": {
     "correct": 42,
     "missed": 11,
@@ -916,6 +924,14 @@
     "train": 68,
     "test": 36,
     "positives": 8,
+    "august_threshold": 0.35,
+    "august_selected": {
+      "correct": 25,
+      "missed": 2,
+      "false_alarms": 9,
+      "accuracy": 0.6944,
+      "balanced_accuracy": 0.7143
+    },
     "logistic": {
       "correct": 26,
       "missed": 8,

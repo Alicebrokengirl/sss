@@ -28,3 +28,15 @@ Target dates in June–August are used for training; September is held out. The 
 | After a negative day | 68 | 36 | 8 | 26 | 8 | 2 | 28 |
 
 Balanced accuracy averages the true-positive and true-negative rates. The threshold slider illustrates trade-offs on these same cases; changing it is exploratory, not a new independent evaluation. At 0.25 the second model detects 7 of 8 transitions but generates 12 false alarms. These results cannot support operational warnings in Ukraine. No ML score is applied to Ukrainian map observations or the separate fire weather index.
+
+### Follow-up: time-based threshold selection
+
+After reviewing the September results, we tried fitting on June–July and selecting a threshold on August alone (highest balanced accuracy in increments of 0.05, ties closest to 0.50). We then refit on June–August and evaluated September at that fixed threshold. Because the study design was revised after inspecting September, this is exploratory and needs replication on new dates.
+
+For transitions, August selected 0.35. September recall rose from 0/8 to 6/8 and balanced accuracy from 46.4% to 71.4%, but false alarms increased from 2 to 9 and correct classifications fell from 26 to 25 of 36. For all days the selected 0.85 threshold missed 22 of 23 events. The original 0.50 remains the default. The report stores both comparisons.
+
+### Follow-up: limiting spread using prior perimeters
+
+For the second Chornobyl interval only, we projected the net increase in cells per hour observed across the first two images onto the next interval. We added reachable cells in order of simulated arrival within the previously observed domain. The final perimeter was used for scoring only. This requires two historical perimeters and is not applicable to a single FIRMS detection.
+
+Overall IoU improved from 0.335 to 0.954, below the unchanged perimeter's 0.978. The area estimate was 10,988 ha against 10,920 ha observed. **Newly reached cells alone had IoU 0.030**: the total area was close but the location of growth was poorly predicted. This is an exploratory result on one previously examined fire, not validation of the live model.
