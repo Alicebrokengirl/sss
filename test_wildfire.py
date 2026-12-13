@@ -20,6 +20,16 @@ class FireTests(unittest.TestCase):
             self.assertEqual(grid.arrivals[cell], 50)
         self.assertIsNone(grid.for_display()["arrival_s"][0][0])
 
+    def test_wind_change_mid_edge_preserves_distance_already_travelled(self):
+        conditions = self.conditions | {'wind_periods': [
+            {'start_s': 0, 'wind_toward_deg': 90, 'wind_effect': .5},
+            {'start_s': 20, 'wind_toward_deg': 270, 'wind_effect': .5},
+        ]}
+        grid = simulate_fire(self.village, conditions, 100)
+        self.assertAlmostEqual(grid.arrivals[5, 4], 20 + (50 - 30) / .5)
+        self.assertAlmostEqual(grid.arrivals[3, 4], 20 + (50 - 10) / 1.5)
+        self.assertAlmostEqual(grid.arrivals[4, 5], 50)
+
     def test_wind_changes_relative_arrival_time(self):
         grid = simulate_fire(self.village, self.conditions | {"wind_effect": 0.5}, 250)
         self.assertAlmostEqual(grid.arrivals[(5, 4)], 50 / 1.5)

@@ -69,6 +69,30 @@ Map<String, dynamic> spreadFixture() => {
 };
 
 void main() {
+  test('smoke released before a wind reversal travels both legs', () {
+    final data = SpreadAssessment.fromJson({
+      ...spreadFixture(),
+      'parameters': {
+        'wind_periods': [
+          {'start_s': 0, 'wind_speed_m_per_s': 3, 'wind_toward_deg': 90},
+          {'start_s': 30, 'wind_speed_m_per_s': 3, 'wind_toward_deg': 270},
+        ],
+      },
+      'arrival_cells': [
+        [0, 2500, 35.475, 49.347, 35.476, 49.346],
+      ],
+    });
+    final origin = smokePuffs(data, 0).first.point;
+    expect(
+      const Distance()(origin, smokePuffs(data, 60).last.point),
+      lessThan(2),
+    );
+    // The newest puff is still at the source. The one released at 40 s
+    // experienced only the westward wind for 20 seconds.
+    final west = smokePuffs(data, 60)[1].point;
+    expect(west.longitude, lessThan(origin.longitude));
+    expect(const Distance()(origin, west), closeTo(60, 2));
+  });
   test('smoke traces follow the wind, rewind, and expire', () {
     final data = SpreadAssessment.fromJson({
       ...spreadFixture(),

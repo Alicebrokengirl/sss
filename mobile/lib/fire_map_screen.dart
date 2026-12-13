@@ -194,7 +194,6 @@ class _FireMapScreenState extends State<FireMapScreen>
   EvacuationPlan? _evacuationPlan;
   String? _assessmentError;
   bool _assessing = false;
-  bool _loadingSites = false;
   int _assessmentRequest = 0;
   int _horizonMinutes = 90;
   SpreadSite? _coverageSite;
@@ -1090,92 +1089,6 @@ class _FireMapScreenState extends State<FireMapScreen>
     _drawingFirebreak = false;
   }
 
-  Future<void> _choosePilot({
-    bool forEvacuation = false,
-    FireObservation? observation,
-  }) async {
-    final source = widget.spreadSource;
-    if (source == null || _loadingSites) return;
-    setState(() => _loadingSites = true);
-    try {
-      final sites = await source.sites();
-      if (!mounted) return;
-      final country = sites.where((site) => site.onDemand).firstOrNull;
-      if (country != null) {
-        _activatePilot(country);
-        if (observation != null) {
-          _chooseSeed(observation.point);
-          await _assessSpread();
-        }
-        return;
-      }
-      await showModalBottomSheet<void>(
-        context: context,
-        useSafeArea: true,
-        builder: (context) => SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Text(
-                    forEvacuation
-                        ? 'План евакуації'
-                        : 'Пілотна оцінка поширення',
-                    style: const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Text(
-                    forEvacuation
-                        ? 'Оберіть ділянку й задайте осередок на карті. '
-                              'Точки посадки та рейси розраховуються там, де є підготовлений граф.'
-                        : 'Оберіть місцевість із підготовленою географією. '
-                              'Осередок задається на карті; погода завантажується під час розрахунку.',
-                  ),
-                ),
-                if (sites.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Text('Немає доступних пілотних місцевостей.'),
-                  ),
-                for (final site in sites)
-                  ListTile(
-                    title: Text(site.name),
-                    subtitle: Text(site.source),
-                    leading: const Icon(Icons.forest_outlined),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      Navigator.pop(context);
-                      _activatePilot(site);
-                    },
-                  ),
-                const SizedBox(height: 20),
-              ],
-            ),
-          ),
-        ),
-      );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Не вдалося отримати пілотні ділянки. Повторіть пізніше.',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loadingSites = false);
-    }
-  }
-
   void _activatePilot(SpreadSite site) {
     _searchFocus.unfocus();
     _query.clear();
@@ -1261,6 +1174,8 @@ class _FireMapScreenState extends State<FireMapScreen>
   }
 
   Future<void> _assessSpread() async {
+    final runId = _trainingRun;
+    if (!_training || runId == null) return;
     final site = _pilot;
     final seed = _seed;
     final source = widget.spreadSource;
@@ -1274,19 +1189,12 @@ class _FireMapScreenState extends State<FireMapScreen>
       _assessmentError = null;
     });
     try {
-      final result = _training && _trainingRun != null
-          ? await source.assessTraining(
-              site,
-              seed,
-              _horizonMinutes,
-              _trainingRun!,
-            )
-          : await source.assess(
-              site,
-              seed,
-              _horizonMinutes,
-              firebreaks: List.unmodifiable(_firebreaks),
-            );
+      final result = await source.assessTraining(
+        site,
+        seed,
+        _horizonMinutes,
+        runId,
+      );
       if (!mounted || request != _assessmentRequest) return;
       setState(() {
         _assessment = result;
@@ -1469,28 +1377,6 @@ class _FireMapScreenState extends State<FireMapScreen>
               color: Colors.white30,
             ),
           ],
-          if (!_weatherOpen && widget.spreadSource != null)
-            IconButton(
-              onPressed: _pilot != null
-                  ? () => setState(_cancelSpreadState)
-                  : _loadingSites
-                  ? null
-                  : _choosePilot,
-              tooltip: _pilot != null
-                  ? context.tr('Закрити оцінку', 'Close assessment')
-                  : context.tr('Оцінити поширення', 'Estimate spread'),
-              icon: Icon(
-                _pilot != null ? Icons.close : Icons.analytics_outlined,
-              ),
-            ),
-          if (!_weatherOpen && widget.spreadSource != null && _pilot == null)
-            IconButton(
-              onPressed: _loadingSites
-                  ? null
-                  : () => _choosePilot(forEvacuation: true),
-              tooltip: context.tr('План евакуації', 'Evacuation plan'),
-              icon: const Icon(Icons.route_outlined),
-            ),
           IconButton(
             onPressed: _weatherOpen
                 ? _loadWeather
@@ -1726,7 +1612,6 @@ class _FireMapScreenState extends State<FireMapScreen>
                   minZoom: 4,
                   maxZoom: 18,
                   backgroundColor: const Color(0xffe8eef1),
-                  onTap: _training ? null : (_, point) => _chooseSeed(point),
                   onPositionChanged: (camera, _) {
                     if ((camera.zoom - _zoom).abs() >= .2) {
                       setState(() => _zoom = camera.zoom);
@@ -2390,12 +2275,6 @@ class _FireMapScreenState extends State<FireMapScreen>
                       ?.name ??
                   _selected!.sourceId,
               onClose: () => setState(() => _selected = null),
-              onPlanEvacuation: widget.spreadSource == null || _loadingSites
-                  ? null
-                  : () => _choosePilot(
-                      forEvacuation: true,
-                      observation: _selected,
-                    ),
               openSource: () => _openLink(
                 Uri.parse('https://firms.modaps.eosdis.nasa.gov/map/'),
               ),
@@ -2494,9 +2373,8 @@ class _FireMapScreenState extends State<FireMapScreen>
           const SizedBox(height: 12),
           Text(
             context.tr(
-              'Карта реальних спостережень і сценарна оцінка навколо вибраної точки України. Доступність осередку '
-                  'та підтверджені евакуаційні рейси не визначаються автоматично з термоточки.',
-              'Satellite observations and experimental spread estimates across Ukraine. Hotspots do not establish access to the site or confirm evacuation services.',
+              'Карта показує супутникові спостереження. Єдина симуляція — Маяки. Вона запускається окремою командою.',
+              'The map displays satellite observations. The only simulation is Maiaky, started by a separate command.',
             ),
           ),
           const SizedBox(height: 12),

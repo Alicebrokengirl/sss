@@ -25,6 +25,32 @@ class AssessmentBusy(Exception):
     pass
 
 
+def wind_effect(speed):
+    # Scenario response anchored to the original 3 m/s example, capped below 1.
+    return 0 if speed <= .5 else min(.75, .42 * ((speed - .5) / 2.5) ** .5)
+
+
+def wind_schedule(weather, now, duration):
+    periods = []
+    def add(start, speed, direction):
+        periods.append({'start_s': start, 'wind_speed_m_per_s': speed,
+                        'wind_toward_deg': direction, 'wind_effect': wind_effect(speed)})
+    add(0, weather['wind_speed_m_per_s'], weather['wind_toward_deg'])
+    epoch = now.timestamp()
+    boundary = (int(epoch) // 3600 + 1) * 3600
+    for stamp, speed, direction in weather.get('hourly_wind', []):
+        if stamp <= epoch:
+            continue
+        if stamp != boundary or stamp >= epoch + duration:
+            break
+        if (type(speed) not in (float, int) or type(direction) not in (float, int)
+                or not 0 <= speed <= 120 or not 0 <= direction <= 360):
+            break
+        add(stamp - epoch, speed, (direction + 180) % 360)
+        boundary += 3600
+    return periods
+
+
 def unproject(site, x, y, village):
     if "georeference" in village:
         reference = village["georeference"]
@@ -78,6 +104,7 @@ class SpreadAssessmentService:
                 "latitude": latitude, "longitude": longitude, "timezone": "GMT", "timeformat": "unixtime",
                 "wind_speed_unit": "ms",
                 "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m",
+                "hourly": "wind_speed_10m,wind_direction_10m", "forecast_hours": 5,
             })
             try:
                 raw = self.fetch(url)
@@ -100,6 +127,12 @@ class SpreadAssessmentService:
                           "temperature_c": temperature, "relative_humidity_pct": humidity,
                           "wind_speed_m_per_s": speed, "wind_from_deg": direction, "wind_toward_deg": (direction + 180) % 360,
                           "grid_point": [payload["longitude"], payload["latitude"]]}
+                hourly = payload.get('hourly')
+                if (payload.get('hourly_units') == {'time': 'unixtime', 'wind_speed_10m': 'm/s', 'wind_direction_10m': '°'}
+                        and isinstance(hourly, dict) and all(isinstance(hourly.get(k), list)
+                        for k in ('time', 'wind_speed_10m', 'wind_direction_10m'))
+                        and all(type(t) is int for t in hourly['time'])):
+                    result['hourly_wind'] = list(zip(hourly['time'], hourly['wind_speed_10m'], hourly['wind_direction_10m']))
             except (OSError, ValueError, KeyError, TypeError, OverflowError) as error:
                 raise WeatherUnavailable("Поточна погода недоступна або застаріла. Повторіть пізніше.") from error
             self.weather_cache[cache_key] = now, result
@@ -156,9 +189,10 @@ class SpreadAssessmentService:
             conditions = deepcopy(next(case["fire"] for case in self.config["scenarios"]
                                        if case["id"] == "natalyne-fire"))
             conditions.update(ignition_xy_m=[x, y], ignition_s=0, wind_toward_deg=weather["wind_toward_deg"])
-            if weather["wind_speed_m_per_s"] <= .5:
-                conditions["wind_effect"] = 0
             horizon = minutes * 60
+            periods = wind_schedule(weather, now, horizon + conditions['reserve_s'])
+            conditions['wind_periods'] = periods
+            conditions['wind_effect'] = periods[0]['wind_effect']
             strips = []
             for strip in declared_strips:
                 ends = [frame.project(lon, lat) for lon, lat in strip["points"]]
@@ -273,9 +307,9 @@ class SpreadAssessmentService:
                           "Місце осередку задано для сценарію; початок поширення — момент розрахунку, не встановлений час займання."),
                         "Осередок недоступний; гасіння не моделюється. Це припущення, не підтверджений статус території.",
                          ("Вітер задано для відтворюваності навчання." if self.mode == "training" else
-                          "Напрямок вітру взято з поточного модельного зрізу Open-Meteo та зафіксовано на весь горизонт."),
+                           "Вітер Open-Meteo оновлюється за доступними погодинними значеннями. Після останнього відомого значення вітер сталий."),
                         "Швидкості горіння й коефіцієнт вітру сценарні, не калібровані. Вологість повітря не підміняє вологість пального.",
-                         "Перенесення іскор та зміни вітру не враховані. Схема диму не визначає концентрації або видимості. Вузькі перешкоди можуть не розрізнятися на сітці 50 м.",
+                          "Перенесення іскор і пориви не враховані. Схема диму не визначає концентрації або видимості. Вузькі перешкоди можуть не розрізнятися на сітці 50 м.",
                         "Повнота картографування OSM не гарантована; відсутність полігона лісу не означає відсутність лісу. Опорна точка не є контуром усього населеного пункту.",
                         "Час загрози та резерв — результат моделі, а не фактичне перекриття дороги.",
                     ], "validation": "Ретроспективна перевірка EMSR435 показала значне переоцінювання площі простою моделлю. "

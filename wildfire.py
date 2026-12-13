@@ -1,4 +1,4 @@
-"""Сценарна модель поширення вогню зі сталою погодою."""
+"""Сценарна модель поширення вогню з кусково-сталим вітром."""
 
 from dataclasses import dataclass
 from heapq import heappop, heappush
@@ -73,6 +73,35 @@ def firebreak_cost(first, second, strips):
     return cost
 
 
+def wind_factors(weather, dx, dy):
+    periods = weather.get('wind_periods') or [dict(weather, start_s=0)]
+    factors = []
+    for period in periods:
+        start = period['start_s']
+        effect = period['wind_effect']
+        angle = radians(period['wind_toward_deg'])
+        if (not isfinite(start) or not isfinite(angle) or not 0 <= effect < 1
+                or (start <= factors[-1][0] if factors else start != 0)):
+            raise ValueError('Invalid wind schedule')
+        alignment = (dx * sin(angle) - dy * cos(angle)) / hypot(dx, dy)
+        factors.append((start, 1 + effect * alignment))
+    return factors
+
+
+def wind_arrival(start, work, factors):
+    """Integrate still-air travel seconds across wind changes, preserving FIFO."""
+    multiplier = factors[0][1]
+    for boundary, following in factors[1:]:
+        if boundary > start:
+            capacity = (boundary - start) * multiplier
+            if work <= capacity:
+                break
+            work -= capacity
+            start = boundary
+        multiplier = following
+    return start + work / multiplier
+
+
 def simulate_fire(village, weather, horizon_s):
     """Найраніший час досягнення центрів клітинок, без перельоту іскор."""
     cell_m = weather["cell_m"]
@@ -110,14 +139,14 @@ def simulate_fire(village, weather, horizon_s):
     }
     if fuel[start] == 0 and "initial_cells" not in weather:
         raise ValueError("Осередок потрапив у змодельовану водну клітинку. Оберіть точку на суходолі.")
-    angle = radians(weather["wind_toward_deg"])
-    wind = (sin(angle), -cos(angle))
     neighbors = []
     for dx, dy in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)):
         step = hypot(dx, dy)
-        alignment = (dx * wind[0] + dy * wind[1]) / step
-        wind_factor = 1 + weather["wind_effect"] * alignment
-        neighbors.append((dx, dy, cell_m * step / (wind_factor * weather["dryness_factor"])))
+        factors = wind_factors(weather, dx, dy)
+        if len(factors) == 1:
+            neighbors.append((dx, dy, cell_m * step / (factors[0][1] * weather['dryness_factor']), None))
+        else:
+            neighbors.append((dx, dy, cell_m * step / weather['dryness_factor'], factors))
 
     ignition_s = weather.get("ignition_s", 0)
     arrivals = {}
@@ -136,7 +165,7 @@ def simulate_fire(village, weather, horizon_s):
         if arrivals[cell] != time_s:
             continue
         col, row = cell
-        for dx, dy, distance in neighbors:
+        for dx, dy, distance, factors in neighbors:
             candidate = col + dx, row + dy
             if candidate not in fuel or fuel[candidate] == 0:
                 continue
@@ -149,7 +178,7 @@ def simulate_fire(village, weather, horizon_s):
             if strips:
                 step_s *= firebreak_cost(((col + .5) * cell_m, (row + .5) * cell_m),
                                         ((candidate[0] + .5) * cell_m, (candidate[1] + .5) * cell_m), strips)
-            arrival_s = time_s + step_s
+            arrival_s = wind_arrival(time_s, step_s, factors) if factors else time_s + step_s
             if arrival_s <= horizon_s and arrival_s < arrivals.get(candidate, float("inf")):
                 arrivals[candidate] = arrival_s
                 heappush(frontier, (arrival_s, candidate))

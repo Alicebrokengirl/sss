@@ -25,9 +25,9 @@ def flutter_command():
     if os.environ.get("FLUTTER_ROOT"):
         candidates.append(Path(os.environ["FLUTTER_ROOT"]) / "bin" / ("flutter.bat" if os.name == "nt" else "flutter"))
     if os.environ.get("LOCALAPPDATA"):
-        candidates.append(Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode/flutter-studio/bin/flutter.bat")
-        candidates.append(Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode/flutter-sdk/bin/flutter.bat")
-        candidates.append(Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode/flutter/bin/flutter.bat")
+        sdk_root = Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode"
+        candidates.extend(sdk_root / name / "bin/flutter.bat"
+                          for name in ("flutter-wind", "flutter-studio", "flutter-sdk", "flutter"))
     return next((str(candidate) for candidate in candidates
                  if candidate.is_file() and (candidate.parent / "cache/dart-sdk/bin" / ("dart.exe" if os.name == "nt" else "dart")).is_file()), None)
 

@@ -13,9 +13,17 @@ import 'spread_data.dart';
 typedef SmokePuff = ({LatLng point, double radius, double intensity});
 
 List<SmokePuff> smokePuffs(SpreadAssessment data, double elapsed) {
-  final wind = (data.weather['wind_speed_m_per_s'] as num?)?.toDouble();
-  final bearing = (data.weather['wind_toward_deg'] as num?)?.toDouble();
-  if (wind == null || bearing == null || data.cells.isEmpty) return [];
+  if (data.cells.isEmpty || data.winds.isEmpty) return [];
+  final periods = data.winds.takeWhile((p) => p['start_s'] <= elapsed).toList();
+  if (periods.isEmpty ||
+      periods.any(
+        (p) => p['wind_speed_m_per_s'] == null || p['wind_toward_deg'] == null,
+      )) {
+    return [];
+  }
+  final wind = periods
+      .map((p) => (p['wind_speed_m_per_s'] as num).toDouble())
+      .reduce(math.max);
   final puffs = <SmokePuff>[];
   const distance = Distance();
   // Integrate in short time steps so faster winds still leave a continuous trail.
@@ -44,11 +52,19 @@ List<SmokePuff> smokePuffs(SpreadAssessment data, double elapsed) {
     }
     final count = recent.length;
     if (count == 0) continue;
-    final center = distance.offset(
-      LatLng(lat / count, lon / count),
-      age * wind,
-      bearing,
-    );
+    var center = LatLng(lat / count, lon / count);
+    for (final (index, period) in periods.indexed) {
+      final start = math.max(release, period['start_s'] as num);
+      final stop = index + 1 < periods.length
+          ? periods[index + 1]['start_s'] as num
+          : elapsed;
+      if (stop <= start) continue;
+      center = distance.offset(
+        center,
+        (stop - start) * (period['wind_speed_m_per_s'] as num).toDouble(),
+        (period['wind_toward_deg'] as num).toDouble(),
+      );
+    }
     final radius = 100 + 9 * math.sqrt(age);
     puffs.add((
       point: center,

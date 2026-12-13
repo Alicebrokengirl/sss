@@ -183,13 +183,11 @@ class ObservationDetails extends StatelessWidget {
     required this.sourceName,
     required this.onClose,
     required this.openSource,
-    this.onPlanEvacuation,
   });
   final FireObservation point;
   final String sourceName;
   final VoidCallback onClose;
   final VoidCallback openSource;
-  final VoidCallback? onPlanEvacuation;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -226,17 +224,6 @@ class ObservationDetails extends StatelessWidget {
             'A thermal anomaly at the pixel centre does not establish a fire perimeter or cause.',
           ),
         ),
-        if (onPlanEvacuation != null)
-          TextButton.icon(
-            onPressed: onPlanEvacuation,
-            icon: const Icon(Icons.route_outlined),
-            label: Text(
-              context.tr(
-                'Оцінити евакуацію від термоточки',
-                'Model spread and evacuation',
-              ),
-            ),
-          ),
         const SizedBox(height: 16),
         for (final (label, value) in [
           (context.tr('Джерело', 'Source'), sourceName),

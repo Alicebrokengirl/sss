@@ -17,6 +17,21 @@
       "product": "EMSR435_AOI01_DEL_MONIT02_r1_RTP01_v1",
       "url": "https://cems-mapping-website.s3.eu-west-1.amazonaws.com/static/activations/EMSR435/EMSR435_AOI01_DEL_MONIT02_r1_RTP01_v1_vector.zip",
       "sha256": "57f19efd72975e662e9364324da0dcf0f627cc024e32eab12e8f5574c8623b46"
+    },
+    {
+      "product": "EMSR435_AOI01_DEL_MONIT03_r1_RTP01_v1",
+      "url": "https://cems-mapping-website.s3.eu-west-1.amazonaws.com/static/activations/EMSR435/EMSR435_AOI01_DEL_MONIT03_r1_RTP01_v1_vector.zip",
+      "sha256": "159f3399fb410277be8c7780a8e91d7c55731dab20704579899be497e44f8422"
+    },
+    {
+      "product": "EMSR435_AOI01_DEL_MONIT04_r1_RTP01_v1",
+      "url": "https://cems-mapping-website.s3.eu-west-1.amazonaws.com/static/activations/EMSR435/EMSR435_AOI01_DEL_MONIT04_r1_RTP01_v1_vector.zip",
+      "sha256": "c6ca01a1e4b06580239927e4c17c3250a8c9128d8bdf9c5269d4ea20f6fba39c"
+    },
+    {
+      "product": "EMSR435_AOI01_DEL_MONIT05_r1_RTP01_v1",
+      "url": "https://cems-mapping-website.s3.eu-west-1.amazonaws.com/static/activations/EMSR435/EMSR435_AOI01_DEL_MONIT05_r1_RTP01_v1_vector.zip",
+      "sha256": "f022c63c0537b659cf23bcec5c79edc7702d851a2ad2728b06165372bea0b4b2"
     }
   ],
   "intervals": [
@@ -148,6 +163,444 @@
         "observed_ha": 240.0,
         "intersection_ha": 16.0,
         "evaluated_ha": 36536.0
+      },
+      "recent_front": {
+        "iou": 0.9519230769230769,
+        "precision": 0.9716466739367503,
+        "recall": 0.9791208791208791,
+        "predicted_ha": 11004.0,
+        "observed_ha": 10920.0,
+        "intersection_ha": 10692.0,
+        "evaluated_ha": 36536.0
+      },
+      "front_only": {
+        "iou": 0.021739130434782608,
+        "precision": 0.037037037037037035,
+        "recall": 0.05,
+        "predicted_ha": 324.0,
+        "observed_ha": 240.0,
+        "intersection_ha": 12.0,
+        "evaluated_ha": 36536.0
+      },
+      "weighted": {
+        "iou": 0.9519059494121839,
+        "precision": 0.971989814477992,
+        "recall": 0.9787545787545787,
+        "predicted_ha": 10996.0,
+        "observed_ha": 10920.0,
+        "intersection_ha": 10688.0,
+        "evaluated_ha": 36536.0
+      },
+      "weighted_only": {
+        "iou": 0.014598540145985401,
+        "precision": 0.02531645569620253,
+        "recall": 0.03333333333333333,
+        "predicted_ha": 316.0,
+        "observed_ha": 240.0,
+        "intersection_ha": 8.0,
+        "evaluated_ha": 36536.0
+      },
+      "exposed": {
+        "iou": 0.9525846702317291,
+        "precision": 0.9726974881689116,
+        "recall": 0.9787545787545787,
+        "predicted_ha": 10988.0,
+        "observed_ha": 10920.0,
+        "intersection_ha": 10688.0,
+        "evaluated_ha": 36536.0
+      },
+      "exposed_only": {
+        "iou": 0.014814814814814815,
+        "precision": 0.025974025974025976,
+        "recall": 0.03333333333333333,
+        "predicted_ha": 308.0,
+        "observed_ha": 240.0,
+        "intersection_ha": 8.0,
+        "evaluated_ha": 36536.0
+      }
+    },
+    {
+      "start_at": "2020-04-18T08:53:25Z",
+      "end_at": "2020-04-23T09:04:43Z",
+      "horizon_s": 432678,
+      "initial_product": "EMSR435_AOI01_DEL_MONIT02_r1_RTP01_v1",
+      "held_out_product": "EMSR435_AOI01_DEL_MONIT03_r1_RTP01_v1",
+      "weather": {
+        "valid_at": "2020-04-18T08:00:00Z",
+        "status": "reanalysis",
+        "temperature_c": 8.6,
+        "relative_humidity_pct": 35.0,
+        "wind_speed_m_per_s": 5.88,
+        "wind_from_deg": 305.0,
+        "wind_toward_deg": 125.0,
+        "grid_latitude": 51.25,
+        "grid_longitude": 30.25,
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=51.36142603150006&longitude=30.133206747500054&start_date=2020-04-18&end_date=2020-04-18&hourly=temperature_2m%2Crelative_humidity_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT&timeformat=unixtime&models=era5",
+        "sha256": "c4d8dd4f1f0f3e5f1543cec46ec8dbd8d04813a4e64eb0a43ca6e64d9eddc57e"
+      },
+      "parameters": {
+        "cell_m": 200,
+        "ignition_s": 0,
+        "wind_toward_deg": 125.0,
+        "wind_effect": 0.42,
+        "forest_m_per_s": 0.25,
+        "open_m_per_s": 0.13,
+        "dryness_factor": 0.92
+      },
+      "directional": {
+        "iou": 0.3559265811587793,
+        "precision": 0.356202279517539,
+        "recall": 0.9978301301921885,
+        "predicted_ha": 36148.0,
+        "observed_ha": 12904.0,
+        "intersection_ha": 12876.0,
+        "evaluated_ha": 40296.0
+      },
+      "isotropic": {
+        "iou": 0.3559265811587793,
+        "precision": 0.356202279517539,
+        "recall": 0.9978301301921885,
+        "predicted_ha": 36148.0,
+        "observed_ha": 12904.0,
+        "intersection_ha": 12876.0,
+        "evaluated_ha": 40296.0
+      },
+      "persistence": {
+        "iou": 0.9178549287042778,
+        "precision": 1.0,
+        "recall": 0.9178549287042778,
+        "predicted_ha": 11844.0,
+        "observed_ha": 12904.0,
+        "intersection_ha": 11844.0,
+        "evaluated_ha": 40296.0
+      },
+      "growth_limited": {
+        "iou": 0.8653624856156502,
+        "precision": 0.9232658072437078,
+        "recall": 0.9324240545567266,
+        "predicted_ha": 13032.0,
+        "observed_ha": 12904.0,
+        "intersection_ha": 12032.0,
+        "evaluated_ha": 40296.0
+      },
+      "growth_only": {
+        "iou": 0.0912621359223301,
+        "precision": 0.15824915824915825,
+        "recall": 0.17735849056603772,
+        "predicted_ha": 1188.0,
+        "observed_ha": 1060.0,
+        "intersection_ha": 188.0,
+        "evaluated_ha": 40296.0
+      },
+      "recent_front": {
+        "iou": 0.8639240506329114,
+        "precision": 0.9231478635106056,
+        "recall": 0.930874147551147,
+        "predicted_ha": 13012.0,
+        "observed_ha": 12904.0,
+        "intersection_ha": 12012.0,
+        "evaluated_ha": 40296.0
+      },
+      "front_only": {
+        "iou": 0.08155339805825243,
+        "precision": 0.14383561643835616,
+        "recall": 0.15849056603773584,
+        "predicted_ha": 1168.0,
+        "observed_ha": 1060.0,
+        "intersection_ha": 168.0,
+        "evaluated_ha": 40296.0
+      },
+      "weighted": {
+        "iou": 0.8607522250933104,
+        "precision": 0.9210445468509985,
+        "recall": 0.9293242405455673,
+        "predicted_ha": 13020.0,
+        "observed_ha": 12904.0,
+        "intersection_ha": 11992.0,
+        "evaluated_ha": 40296.0
+      },
+      "weighted_only": {
+        "iou": 0.07088122605363985,
+        "precision": 0.12585034013605442,
+        "recall": 0.13962264150943396,
+        "predicted_ha": 1176.0,
+        "observed_ha": 1060.0,
+        "intersection_ha": 148.0,
+        "evaluated_ha": 40296.0
+      },
+      "exposed": {
+        "iou": 0.8637931034482759,
+        "precision": 0.9220858895705522,
+        "recall": 0.9318040917544947,
+        "predicted_ha": 13040.0,
+        "observed_ha": 12904.0,
+        "intersection_ha": 12024.0,
+        "evaluated_ha": 40296.0
+      },
+      "exposed_only": {
+        "iou": 0.08670520231213873,
+        "precision": 0.1505016722408027,
+        "recall": 0.16981132075471697,
+        "predicted_ha": 1196.0,
+        "observed_ha": 1060.0,
+        "intersection_ha": 180.0,
+        "evaluated_ha": 40296.0
+      }
+    },
+    {
+      "start_at": "2020-04-23T09:04:43Z",
+      "end_at": "2020-04-28T08:27:07Z",
+      "horizon_s": 429744,
+      "initial_product": "EMSR435_AOI01_DEL_MONIT03_r1_RTP01_v1",
+      "held_out_product": "EMSR435_AOI01_DEL_MONIT04_r1_RTP01_v1",
+      "weather": {
+        "valid_at": "2020-04-23T09:00:00Z",
+        "status": "reanalysis",
+        "temperature_c": 14.6,
+        "relative_humidity_pct": 21.0,
+        "wind_speed_m_per_s": 3.68,
+        "wind_from_deg": 317.0,
+        "wind_toward_deg": 137.0,
+        "grid_latitude": 51.25,
+        "grid_longitude": 30.25,
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=51.36142603150006&longitude=30.133206747500054&start_date=2020-04-23&end_date=2020-04-23&hourly=temperature_2m%2Crelative_humidity_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT&timeformat=unixtime&models=era5",
+        "sha256": "da5e45c5ab62643154ded0aecadeed1dc90adf8509f92bce69fc30a5b61d97dc"
+      },
+      "parameters": {
+        "cell_m": 200,
+        "ignition_s": 0,
+        "wind_toward_deg": 137.0,
+        "wind_effect": 0.42,
+        "forest_m_per_s": 0.25,
+        "open_m_per_s": 0.13,
+        "dryness_factor": 0.92
+      },
+      "directional": {
+        "iou": 0.35875675079907415,
+        "precision": 0.35875675079907415,
+        "recall": 1.0,
+        "predicted_ha": 36292.0,
+        "observed_ha": 13020.0,
+        "intersection_ha": 13020.0,
+        "evaluated_ha": 39732.0
+      },
+      "isotropic": {
+        "iou": 0.35875675079907415,
+        "precision": 0.35875675079907415,
+        "recall": 1.0,
+        "predicted_ha": 36292.0,
+        "observed_ha": 13020.0,
+        "intersection_ha": 13020.0,
+        "evaluated_ha": 39732.0
+      },
+      "persistence": {
+        "iou": 0.9877112135176651,
+        "precision": 1.0,
+        "recall": 0.9877112135176651,
+        "predicted_ha": 12860.0,
+        "observed_ha": 13020.0,
+        "intersection_ha": 12860.0,
+        "evaluated_ha": 39732.0
+      },
+      "growth_limited": {
+        "iou": 0.9262130347401665,
+        "precision": 0.9339895773016792,
+        "recall": 0.9910906298003073,
+        "predicted_ha": 13816.0,
+        "observed_ha": 13020.0,
+        "intersection_ha": 12904.0,
+        "evaluated_ha": 39732.0
+      },
+      "growth_only": {
+        "iou": 0.041044776119402986,
+        "precision": 0.04602510460251046,
+        "recall": 0.275,
+        "predicted_ha": 956.0,
+        "observed_ha": 160.0,
+        "intersection_ha": 44.0,
+        "evaluated_ha": 39732.0
+      },
+      "recent_front": {
+        "iou": 0.9253945480631277,
+        "precision": 0.9334298118668596,
+        "recall": 0.9907834101382489,
+        "predicted_ha": 13820.0,
+        "observed_ha": 13020.0,
+        "intersection_ha": 12900.0,
+        "evaluated_ha": 39732.0
+      },
+      "front_only": {
+        "iou": 0.037037037037037035,
+        "precision": 0.041666666666666664,
+        "recall": 0.25,
+        "predicted_ha": 960.0,
+        "observed_ha": 160.0,
+        "intersection_ha": 40.0,
+        "evaluated_ha": 39732.0
+      },
+      "weighted": {
+        "iou": 0.9278528312733544,
+        "precision": 0.9351100811123986,
+        "recall": 0.9917050691244239,
+        "predicted_ha": 13808.0,
+        "observed_ha": 13020.0,
+        "intersection_ha": 12912.0,
+        "evaluated_ha": 39732.0
+      },
+      "weighted_only": {
+        "iou": 0.04924242424242424,
+        "precision": 0.05485232067510549,
+        "recall": 0.325,
+        "predicted_ha": 948.0,
+        "observed_ha": 160.0,
+        "intersection_ha": 52.0,
+        "evaluated_ha": 39732.0
+      },
+      "exposed": {
+        "iou": 0.9272988505747126,
+        "precision": 0.9348203939745076,
+        "recall": 0.9913978494623656,
+        "predicted_ha": 13808.0,
+        "observed_ha": 13020.0,
+        "intersection_ha": 12908.0,
+        "evaluated_ha": 39732.0
+      },
+      "exposed_only": {
+        "iou": 0.045283018867924525,
+        "precision": 0.05063291139240506,
+        "recall": 0.3,
+        "predicted_ha": 948.0,
+        "observed_ha": 160.0,
+        "intersection_ha": 48.0,
+        "evaluated_ha": 39732.0
+      }
+    },
+    {
+      "start_at": "2020-04-28T08:27:07Z",
+      "end_at": "2020-04-29T08:19:29Z",
+      "horizon_s": 85942,
+      "initial_product": "EMSR435_AOI01_DEL_MONIT04_r1_RTP01_v1",
+      "held_out_product": "EMSR435_AOI01_DEL_MONIT05_r1_RTP01_v1",
+      "weather": {
+        "valid_at": "2020-04-28T08:00:00Z",
+        "status": "reanalysis",
+        "temperature_c": 17.9,
+        "relative_humidity_pct": 24.0,
+        "wind_speed_m_per_s": 3.61,
+        "wind_from_deg": 224.0,
+        "wind_toward_deg": 44.0,
+        "grid_latitude": 51.25,
+        "grid_longitude": 30.25,
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=51.36142603150006&longitude=30.133206747500054&start_date=2020-04-28&end_date=2020-04-28&hourly=temperature_2m%2Crelative_humidity_2m%2Cwind_speed_10m%2Cwind_direction_10m&wind_speed_unit=ms&timezone=GMT&timeformat=unixtime&models=era5",
+        "sha256": "8c10faa44d2dee3c7121e22923a714bafb50715125c92ca458093519c2aa34d7"
+      },
+      "parameters": {
+        "cell_m": 200,
+        "ignition_s": 0,
+        "wind_toward_deg": 44.0,
+        "wind_effect": 0.42,
+        "forest_m_per_s": 0.25,
+        "open_m_per_s": 0.13,
+        "dryness_factor": 0.92
+      },
+      "directional": {
+        "iou": 0.35286921708185054,
+        "precision": 0.35286921708185054,
+        "recall": 1.0,
+        "predicted_ha": 35968.0,
+        "observed_ha": 12692.0,
+        "intersection_ha": 12692.0,
+        "evaluated_ha": 39416.0
+      },
+      "isotropic": {
+        "iou": 0.35286921708185054,
+        "precision": 0.35286921708185054,
+        "recall": 1.0,
+        "predicted_ha": 35968.0,
+        "observed_ha": 12692.0,
+        "intersection_ha": 12692.0,
+        "evaluated_ha": 39416.0
+      },
+      "persistence": {
+        "iou": 0.9977938859123857,
+        "precision": 1.0,
+        "recall": 0.9977938859123857,
+        "predicted_ha": 12664.0,
+        "observed_ha": 12692.0,
+        "intersection_ha": 12664.0,
+        "evaluated_ha": 39416.0
+      },
+      "growth_limited": {
+        "iou": 0.9952845017290161,
+        "precision": 0.9974795211090107,
+        "recall": 0.9977938859123857,
+        "predicted_ha": 12696.0,
+        "observed_ha": 12692.0,
+        "intersection_ha": 12664.0,
+        "evaluated_ha": 39416.0
+      },
+      "growth_only": {
+        "iou": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "predicted_ha": 32.0,
+        "observed_ha": 28.0,
+        "intersection_ha": 0.0,
+        "evaluated_ha": 39416.0
+      },
+      "recent_front": {
+        "iou": 0.9952845017290161,
+        "precision": 0.9974795211090107,
+        "recall": 0.9977938859123857,
+        "predicted_ha": 12696.0,
+        "observed_ha": 12692.0,
+        "intersection_ha": 12664.0,
+        "evaluated_ha": 39416.0
+      },
+      "front_only": {
+        "iou": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "predicted_ha": 32.0,
+        "observed_ha": 28.0,
+        "intersection_ha": 0.0,
+        "evaluated_ha": 39416.0
+      },
+      "weighted": {
+        "iou": 0.9952845017290161,
+        "precision": 0.9974795211090107,
+        "recall": 0.9977938859123857,
+        "predicted_ha": 12696.0,
+        "observed_ha": 12692.0,
+        "intersection_ha": 12664.0,
+        "evaluated_ha": 39416.0
+      },
+      "weighted_only": {
+        "iou": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "predicted_ha": 32.0,
+        "observed_ha": 28.0,
+        "intersection_ha": 0.0,
+        "evaluated_ha": 39416.0
+      },
+      "exposed": {
+        "iou": 0.9952845017290161,
+        "precision": 0.9974795211090107,
+        "recall": 0.9977938859123857,
+        "predicted_ha": 12696.0,
+        "observed_ha": 12692.0,
+        "intersection_ha": 12664.0,
+        "evaluated_ha": 39416.0
+      },
+      "exposed_only": {
+        "iou": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "predicted_ha": 32.0,
+        "observed_ha": 28.0,
+        "intersection_ha": 0.0,
+        "evaluated_ha": 39416.0
       }
     }
   ],
@@ -155,7 +608,7 @@
     "Для кожного прогнозу використано лише поточний і попередні контури. Експеримент з обмеженням приросту запропоновано після перегляду початкових результатів; потрібна незалежна перевірка.",
     "Це ретроспективний дослід: векторні контури й ERA5 були підготовлені після моменту знімка; це не доказ доступності даних у той час.",
     "У цій пожежі виконувалося гасіння. Модель без гасіння не відтворює дії служб.",
-    "Напрямок вітру зафіксовано за першою годиною на інтервал 24–48 годин; це грубе спрощення.",
+    "Вітер зафіксовано на початку кожного інтервалу (приблизно 1–5 діб). Зміни між знімками не спостерігаються безперервно.",
     "Оцінено тільки спільно проаналізовану область двох продуктів, без позначених Not Analysed ділянок.",
     "Коефіцієнти взято з початкової моделі без підгонки на цих контурах. Час загрози дорогам цим дослідом не валідовано.",
     "Потрібні калібрування на інших подіях, змінна погода, рельєф, паливо та незалежні випадки перед оперативним використанням."

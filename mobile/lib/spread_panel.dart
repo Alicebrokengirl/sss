@@ -278,7 +278,7 @@ class SpreadPanel extends StatelessWidget {
                     'Погода задана для навчальної сцени.',
                     'Simulated weather.',
                   )
-                : '${context.tr('Погода', 'Weather')}: ${localTime(DateTime.parse(assessment.weather['valid_at'] as String))} · ${context.tr('модельні дані', 'model data')} Open-Meteo',
+                : '${context.tr('Погода', 'Weather')}: ${localTime(DateTime.parse(assessment.weather['valid_at'] as String))} · Open-Meteo · ${assessment.winds.length > 1 ? context.tr('погодинний вітер', 'hourly wind') : context.tr('сталий вітер', 'constant wind')}',
             style: const TextStyle(fontSize: 12, color: MonitorColors.muted),
           ),
           const SizedBox(height: 14),
@@ -377,7 +377,7 @@ class SpreadPanel extends StatelessWidget {
               for (final assumption
                   in context.english
                       ? [
-                          'Fixed wind and assumed spread rates. Narrow barriers may be lost at grid resolution. Spot fires and suppression are excluded. Smoke drift is illustrative only.',
+                          'Wind is held constant after the last available forecast. Spread rates are assumed. Narrow barriers may be lost at grid resolution. Spot fires and suppression are excluded. Smoke drift is illustrative only.',
                         ]
                       : assessment.assumptions)
                 Padding(

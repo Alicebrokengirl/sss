@@ -43,7 +43,12 @@ class TrainingFireTest(unittest.TestCase):
 
                     self.assertTrue(read("/api/health")["training_overlay"])
                     self.assertEqual(read("/api/training")["status"], "waiting")
-                    self.assertEqual([site["id"] for site in read("/api/spread/sites")], ["ukraine"])
+                    with self.assertRaises(HTTPError) as sites:
+                        read('/api/spread/sites')
+                    self.assertEqual(sites.exception.code, 404)
+                    with self.assertRaises(HTTPError) as manual:
+                        post('/api/spread', {'site':'ukraine', 'latitude':49.84, 'longitude':24.03, 'horizon_minutes':90})
+                    self.assertEqual(manual.exception.code, 404)
                     self.assertEqual([site["id"] for site in read("/api/training/sites")], ["maiaky"])
                     emit(signal)
                     event = read("/api/training")["event"]
@@ -52,7 +57,7 @@ class TrainingFireTest(unittest.TestCase):
                     self.assertEqual(read("/api/signals")["signals"], [])
                     with self.assertRaises(HTTPError) as live:
                         post("/api/spread", {key: event[key] for key in ("site", "latitude", "longitude", "horizon_minutes")})
-                    self.assertEqual(live.exception.code, 400)
+                    self.assertEqual(live.exception.code, 404)
                     answer = post("/api/training/assess", {"run_id": event["id"]})
                     self.assertTrue(answer["training"])
                     self.assertEqual(answer["seed"]["source"], "training_signal")
@@ -97,7 +102,9 @@ class TrainingFireTest(unittest.TestCase):
                     emit(signal)
                     event = read(trainer, "/api/training")["event"]
                     self.assertEqual(read(worker, "/api/training"), {"enabled": False})
-                    self.assertEqual([site["id"] for site in read(worker, "/api/spread/sites")], ["ukraine"])
+                    with self.assertRaises(HTTPError) as sites:
+                        read(worker, '/api/spread/sites')
+                    self.assertEqual(sites.exception.code, 404)
                     self.assertEqual(read(worker, "/api/transport")["trips"], [])
                     with self.assertRaises(HTTPError) as old:
                         read(worker, "/api/scenarios")
@@ -105,17 +112,17 @@ class TrainingFireTest(unittest.TestCase):
                     with self.assertRaises(HTTPError) as private_feed:
                         read(trainer, "/api/fire-feed")
                     self.assertEqual(private_feed.exception.code, 503)
-                    request = {key: event[key] for key in ("site", "latitude", "longitude", "horizon_minutes")}
+                    request = {'run_id':event['id']}
 
                     def run(server, body):
-                        request = Request(f"http://127.0.0.1:{server.server_port}/api/spread", json.dumps(body).encode(),
+                        request = Request(f"http://127.0.0.1:{server.server_port}/api/training/assess", json.dumps(body).encode(),
                                           headers={"Content-Type": "application/json"})
                         with urlopen(request, timeout=5) as response:
                             return json.load(response)
 
                     with self.assertRaises(HTTPError) as operational:
                         run(worker, request)
-                    self.assertEqual(operational.exception.code, 400)
+                    self.assertEqual(operational.exception.code, 503)
                     answer = run(trainer, request)
                     self.assertTrue(answer["training"])
                     self.assertEqual(answer["seed"]["source"], "training_signal")

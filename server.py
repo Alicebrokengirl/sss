@@ -23,7 +23,7 @@ from terrain import with_terrain
 
 
 def handler_for(village, config, *, feed=None, places=None, web_dir=None, assessments=None, monitor=None, transport=None,
-                research_api=True, training_path=None, training_assessments=None, training_overlay=False):
+                research_api=False, training_path=None, training_assessments=None, training_overlay=False):
     cases = {scenario["id"]: scenario for scenario in config["scenarios"]}
     web_root = Path(web_dir).resolve() if web_dir else None
     transport_feed = transport if transport is not None else TransportFeed()
@@ -55,7 +55,7 @@ def handler_for(village, config, *, feed=None, places=None, web_dir=None, assess
                     self.send_json((training_assessments if training_overlay else assessments).sites())
             elif url.path == "/api/transport":
                 self.send_json(transport_feed.snapshot())
-            elif url.path == "/api/spread/sites":
+            elif research_api and url.path == "/api/spread/sites":
                 self.send_json(assessments.sites() if assessments else [])
             elif url.path == "/api/fire-weather" and weather is not None:
                 forecast = weather.snapshot()
@@ -122,7 +122,7 @@ def handler_for(village, config, *, feed=None, places=None, web_dir=None, assess
 
         def do_POST(self):
             path = urlsplit(self.path).path
-            if path not in ("/api/spread", "/api/training/assess"):
+            if path != "/api/training/assess" and not (research_api and path == "/api/spread"):
                 self.send_json({"error": "Сторінку не знайдено."}, HTTPStatus.NOT_FOUND)
                 return
             service = (training_assessments if training_overlay else assessments) if path == "/api/training/assess" else assessments

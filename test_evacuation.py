@@ -82,7 +82,7 @@ class EvacuationTests(unittest.TestCase):
 
     def test_http_contract(self):
         config = load_scenarios(Path(__file__).parent / "examples" / "natalyne-weather.json")
-        with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(self.village, config)) as server:
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler_for(self.village, config, research_api=True)) as server:
             thread = Thread(target=server.serve_forever)
             thread.start()
             try:

@@ -37,6 +37,10 @@ For transitions, August selected 0.35. September recall rose from 0/8 to 6/8 and
 
 ### Follow-up: limiting spread using prior perimeters
 
-For the second Chornobyl interval only, we projected the net increase in cells per hour observed across the first two images onto the next interval. We added reachable cells in order of simulated arrival within the previously observed domain. The final perimeter was used for scoring only. This requires two historical perimeters and is not applicable to a single FIRMS detection.
+For each interval with two earlier observations we projected net growth per hour onto the next interval. We added reachable cells in order of simulated arrival within the previously observed domain. Each next perimeter was used for scoring only. This requires two historical perimeters and is not applicable to a single FIRMS detection.
 
-Overall IoU improved from 0.335 to 0.954, below the unchanged perimeter's 0.978. The area estimate was 10,988 ha against 10,920 ha observed. **Newly reached cells alone had IoU 0.030**: the total area was close but the location of growth was poorly predicted. This is an exploratory result on one previously examined fire, not validation of the live model.
+On 17–18 April overall IoU improved from 0.335 to 0.954, below the unchanged perimeter's 0.978. The area estimate was 10,988 ha against 10,920 ha observed. **Newly reached cells alone had IoU 0.030**: the total area was close but the location of growth was poorly predicted.
+
+Six Copernicus observations now cover five intervals. For the four intervals with sufficient history, mean new-cell IoU at 200 m was 0.0406 for the growth budget, 0.0351 for seeding only recent growth, 0.0337 for weighting by growth within 1 km and 0.0367 for prioritising cells with more affected neighbours. At 100 m the neighbour variant scored 0.0445 versus 0.0404. These are exploratory comparisons on one fire. No consistent gain justified replacing the baseline.
+
+Interactive scenarios use available hourly Open-Meteo winds, holding the last value if the series ends. The directional coefficient is zero through 0.5 m/s, then 0.42 × sqrt((speed − 0.5)/2.5), capped at 0.75. This is an uncalibrated sensitivity assumption. Edge travel integrates each intervening period. Smoke tracers follow successive wind vectors. The fixed-weather Maiaky demo and historical fixed-wind benchmarks are separate.

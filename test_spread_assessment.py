@@ -58,6 +58,20 @@ class SpreadAssessmentTests(unittest.TestCase):
             for lon, lat in ring:
                 self.assertTrue(west <= lon <= east and south <= lat <= north)
 
+    def test_cached_forecast_is_rebased_and_stops_at_missing_hour(self):
+        self.payload['hourly_units'] = {'time':'unixtime','wind_speed_10m':'m/s','wind_direction_10m':'°'}
+        self.payload['hourly'] = {'time':[int(self.now.timestamp())+i*3600 for i in range(4)],
+                                  'wind_speed_10m':[3,6,None,8], 'wind_direction_10m':[270,90,90,90]}
+        request = self.request | {'horizon_minutes':120}
+        first = self.service.assess(request)['parameters']['wind_periods']
+        self.now += timedelta(minutes=5)
+        second = self.service.assess(request)['parameters']['wind_periods']
+        self.assertEqual(self.calls, 1)
+        self.assertEqual([p['start_s'] for p in first], [0, 3600])
+        self.assertEqual([p['start_s'] for p in second], [0, 3300])
+        self.assertEqual(second[1]['wind_toward_deg'], 270)
+        self.assertGreater(second[1]['wind_effect'], second[0]['wind_effect'])
+
     def test_invalid_requests_fail_before_weather_fetch(self):
         for request in (None, {**self.request, "site": {}}, {**self.request, "latitude": float("nan")},
                         {**self.request, "latitude": True}, {**self.request, "longitude": 30},
@@ -151,7 +165,7 @@ class SpreadAssessmentTests(unittest.TestCase):
         self.assertEqual(assessment["evacuation"]["status"], "unavailable")
 
     def test_http_sites_assessment_and_bad_request(self):
-        handler = handler_for(load_map(), self.config, assessments=self.service)
+        handler = handler_for(load_map(), self.config, assessments=self.service, research_api=True)
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             thread = Thread(target=server.serve_forever)
             thread.start()

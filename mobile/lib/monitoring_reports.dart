@@ -266,9 +266,15 @@ class _MonitoringReportSheetState extends State<MonitoringReportSheet> {
       const SizedBox(height: 12),
       if (report['august_threshold'] case final num threshold)
         OutlinedButton.icon(
-          onPressed: () => setState(() => _threshold = (threshold * 100).round()),
+          onPressed: () =>
+              setState(() => _threshold = (threshold * 100).round()),
           icon: const Icon(Icons.science_outlined),
-          label: Text(context.tr('Поріг за серпнем: $threshold', 'August-selected threshold: $threshold')),
+          label: Text(
+            context.tr(
+              'Поріг за серпнем: $threshold',
+              'August-selected threshold: $threshold',
+            ),
+          ),
         ),
       Row(
         children: [
@@ -453,11 +459,20 @@ class _MonitoringReportSheetState extends State<MonitoringReportSheet> {
       ])
         _score(interval[key] as Json, label, key == 'persistence'),
       if (interval['growth_limited'] case final Json limited) ...[
-        _score(limited, context.tr('За попереднім темпом приросту', 'Prior growth rate limit'), false),
-        Text(context.tr(
-          'Лише нові клітинки: IoU ${interval['growth_only']['iou']?.toStringAsFixed(3) ?? '—'}. Близька загальна площа не означає правильний напрямок поширення.',
-          'New cells only: IoU ${interval['growth_only']['iou']?.toStringAsFixed(3) ?? '—'}. A close total area does not imply an accurate spread direction.',
-        )),
+        _score(
+          limited,
+          context.tr(
+            'За попереднім темпом приросту',
+            'Prior growth rate limit',
+          ),
+          false,
+        ),
+        Text(
+          context.tr(
+            'Лише нові клітинки: IoU ${interval['growth_only']['iou']?.toStringAsFixed(3) ?? '—'}. Близька загальна площа не означає правильний напрямок поширення.',
+            'New cells only: IoU ${interval['growth_only']['iou']?.toStringAsFixed(3) ?? '—'}. A close total area does not imply an accurate spread direction.',
+          ),
+        ),
       ],
     ],
     const Divider(height: 30),
@@ -474,7 +489,7 @@ class _MonitoringReportSheetState extends State<MonitoringReportSheet> {
     for (final caveat
         in context.english
             ? [
-                'One event, two intervals. Perimeters are not road closure times.',
+                'One event, ${data['intervals'].length} intervals. Perimeters are not road closure times.',
               ]
             : data['caveats'] as List)
       Padding(

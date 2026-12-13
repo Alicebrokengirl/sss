@@ -18,7 +18,8 @@ from wildfire import simulate_fire
 
 
 BASE = "https://cems-mapping-website.s3.eu-west-1.amazonaws.com/static/activations/EMSR435/"
-PRODUCTS = ("EMSR435_AOI01_DEL_PRODUCT_r1_RTP01_v1", "EMSR435_AOI01_DEL_MONIT01_r1_RTP01_v1", "EMSR435_AOI01_DEL_MONIT02_r1_RTP01_v1")
+PRODUCTS = ('EMSR435_AOI01_DEL_PRODUCT_r1_RTP01_v1', *(
+    f'EMSR435_AOI01_DEL_MONIT{index:02}_r1_RTP01_v1' for index in range(1, 6)))
 
 
 def dbf_rows(raw):
@@ -148,13 +149,64 @@ def weather_for(moment, frame, directory):
     return {**parse_weather(json.loads(raw), moment), "url": url, "sha256": hashlib.sha256(raw).hexdigest()}
 
 
-def growth_projection(previous, current, history_domain, elapsed, horizon, arrivals):
+def growth_projection(previous, current, history_domain, elapsed, horizon, arrivals, *, priority=None):
     """Limit expansion to the previous net growth rate; never use the next observation."""
     change = len(current & history_domain) - len(previous & history_domain)
     budget = round(max(0, change) * horizon / elapsed)
-    candidates = sorted((time, point) for point, time in arrivals.items()
+    candidates = sorted(((priority(point, time) if priority else time), point) for point, time in arrivals.items()
                         if point not in current and point in history_domain and time <= horizon)
     return current.union(point for _, point in candidates[:budget])
+
+
+def local_support(recent, cell, radius_m=1000):
+    """Taper support linearly in squared distance, retaining the same physical footprint across grids."""
+    radius = ceil(radius_m / cell)
+    offsets = [(dx, dy, 1 - (dx*dx + dy*dy) * cell**2 / radius_m**2)
+               for dx in range(-radius, radius+1) for dy in range(-radius, radius+1)
+               if (dx*dx + dy*dy)*cell**2 < radius_m**2]
+    support = {}
+    for x, y in sorted(recent):
+        for dx, dy, weight in offsets:
+            key = x + dx, y + dy
+            support[key] = support.get(key, 0) + weight
+    return support
+
+
+def front_projection(village, conditions, previous, current, history_domain, elapsed, horizon):
+    """Seed only observed growth. Old burn scars cannot transmit the new front."""
+    cover = village['landcover_cells'].copy()
+    active = {p for p in (current - previous) & history_domain if cover.get(p) != 'water'}
+    if not active:
+        return current.copy()
+    for point in current - active:
+        cover[point] = 'water'  # Non-combustible in the propagation graph only.
+    grid = simulate_fire(village | {'landcover_cells': cover},
+                         conditions | {'initial_cells': sorted(active)}, horizon)
+    return growth_projection(previous, current, history_domain, elapsed, horizon, grid.arrivals)
+
+
+def compare_growth(village, conditions, previous, current, history_domain, elapsed, horizon, arrivals):
+    """Build all candidates before comparing against the withheld observation."""
+    cell_size = conditions['cell_m']
+    cover = village['landcover_cells']
+    recent = {p for p in (current - previous) & history_domain if cover.get(p) != 'water'}
+    support = local_support(recent, cell_size)
+
+    def priority(point, time):
+        return time / (1 + support.get(point, 0) * (cell_size / 200) ** 2)
+
+    def exposure(point, time):
+        x, y = point
+        adjacent = sum((x + dx, y + dy) in current for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+        return time / (1 + adjacent)
+
+    history = previous, current, history_domain, elapsed, horizon
+    return {
+        ('growth_limited', 'growth_only'): growth_projection(*history, arrivals),
+        ('recent_front', 'front_only'): front_projection(village, conditions, *history),
+        ('weighted', 'weighted_only'): growth_projection(*history, arrivals, priority=priority),
+        ('exposed', 'exposed_only'): growth_projection(*history, arrivals, priority=exposure),
+    }
 
 
 def validate(products, directory, cell=200):
@@ -204,16 +256,18 @@ def validate(products, directory, cell=200):
             elapsed = int((start - observation_time(prior)[0]).total_seconds())
             past = raster(prior['layers']['observedEventA'], frame, cell)
             history_domain = analysed_mask(prior, frame, cell) & analysed_mask(before, frame, cell)
-            projection = growth_projection(past, initial_mask, history_domain, elapsed, horizon, arrivals)
-            reports[-1]['growth_limited'] = metrics(projection, target_mask, domain, cell)
-            reports[-1]['growth_only'] = metrics(projection - initial_mask, target_mask - initial_mask, domain, cell)
+            projections = compare_growth(village, conditions, past, initial_mask, history_domain,
+                                         elapsed, horizon, arrivals)
+            for (full_key, growth_key), prediction in projections.items():
+                reports[-1][full_key] = metrics(prediction, target_mask, domain, cell)
+                reports[-1][growth_key] = metrics(prediction - initial_mask, target_mask - initial_mask, domain, cell)
     return {"case": "EMSR435 · Чорнобиль, квітень 2020", "status": "retrospective_benchmark_not_operational_validation",
         "cell_m": cell, "products": [{key: product[key] for key in ("product", "url", "sha256")} for product in products],
         "intervals": reports, "caveats": [
             "Для кожного прогнозу використано лише поточний і попередні контури. Експеримент з обмеженням приросту запропоновано після перегляду початкових результатів; потрібна незалежна перевірка.",
             "Це ретроспективний дослід: векторні контури й ERA5 були підготовлені після моменту знімка; це не доказ доступності даних у той час.",
             "У цій пожежі виконувалося гасіння. Модель без гасіння не відтворює дії служб.",
-            "Напрямок вітру зафіксовано за першою годиною на інтервал 24–48 годин; це грубе спрощення.",
+            "Вітер зафіксовано на початку кожного інтервалу (приблизно 1–5 діб). Зміни між знімками не спостерігаються безперервно.",
             "Оцінено тільки спільно проаналізовану область двох продуктів, без позначених Not Analysed ділянок.",
             "Коефіцієнти взято з початкової моделі без підгонки на цих контурах. Час загрози дорогам цим дослідом не валідовано.",
             "Потрібні калібрування на інших подіях, змінна погода, рельєф, паливо та незалежні випадки перед оперативним використанням.",
@@ -225,7 +279,14 @@ def markdown(result):
              f'Растрова оцінка на клітинці {result["cell_m"]} м. Коефіцієнти не підбиралися за контрольними контурами.', "",
              "| Інтервал спостережень UTC | Модель | IoU | Precision | Recall | Прогноз, га | Спостережено, га |", "|---|---|---:|---:|---:|---:|---:|"]
     for interval in result["intervals"]:
-        for key, label in (("directional", "Зі сталим вітром"), ("isotropic", "Без напрямного ефекту"), ("persistence", "Без нового поширення"), ("growth_limited", "За попереднім темпом приросту"), ("growth_only", "Лише нові клітинки · окрема метрика")):
+        for key, label in (
+            ('directional', 'Зі сталим вітром'), ('isotropic', 'Без напрямного ефекту'),
+            ('persistence', 'Без нового поширення'), ('growth_limited', 'За попереднім темпом приросту'),
+            ('recent_front', 'Від недавнього приросту'), ('weighted', 'Зважена густота приросту'),
+            ('exposed', 'За кількістю сусідів'), ('growth_only', 'Нові клітинки · базовий метод'),
+            ('front_only', 'Нові клітинки · недавній приріст'), ('weighted_only', 'Нові клітинки · густота'),
+            ('exposed_only', 'Нові клітинки · сусіди'),
+        ):
             if key not in interval:
                 continue
             values = interval[key]

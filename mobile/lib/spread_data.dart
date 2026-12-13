@@ -284,6 +284,14 @@ class SpreadAssessment {
   final int horizon;
   final Json weather;
   final Json parameters;
+  late final winds =
+      (parameters['wind_periods'] as List? ??
+              [
+                {...weather, 'start_s': 0},
+              ])
+          .cast<Json>()
+          .where((p) => (p['start_s'] as num) < horizon)
+          .toList();
   final List<SpreadPatch> patches;
   final List<SpreadArea> forests;
   final List<SpreadTarget> targets;
